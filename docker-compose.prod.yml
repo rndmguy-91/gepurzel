@@ -1,0 +1,83 @@
+# Produktion – wird von Coolify auf dem Hetzner-Server gebaut und gestartet.
+# Ablauf und Einrichtung: docs/DEPLOYMENT.md
+#
+# Pflicht-Variablen (in Coolify unter "Environment Variables" setzen, nie ins Repo):
+#   POSTGRES_PASSWORD   langes Zufallspasswort, nur Buchstaben/Ziffern (z. B. `openssl rand -hex 32`)
+#
+# WICHTIG – Datensicherheit:
+#   - Die Datenbank liegt im benannten Volume "db-data". Coolify behält es bei jedem Deployment.
+#   - Postgres initialisiert nur ein LEERES Volume. Ein vorhandenes wird nie neu angelegt.
+#   - Schemaänderungen laufen ausschließlich über `prisma migrate deploy` (siehe apps/api/docker-entrypoint.sh).
+#   - Niemals die Coolify-Ressource mit "Delete volumes" löschen und nie `docker compose down -v` ausführen.
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gepurzel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD muss gesetzt sein}
+      POSTGRES_DB: ${POSTGRES_DB:-gepurzel}
+    volumes:
+      - db-data:/var/lib/postgresql
+    # Kein "ports:": Die Datenbank ist nur im internen Docker-Netz erreichbar.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      args:
+        # Coolify stellt SOURCE_COMMIT bereit (Option "Include Source Commit in Build")
+        APP_VERSION: ${SOURCE_COMMIT:-unknown}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-gepurzel}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gepurzel}
+      COOKIE_SECURE: 'true'
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    # Coolify/Traefik routet die Domain (z. B. https://gepurzel.app) auf diesen Service, Port 80.
+    expose:
+      - '80'
+    environment:
+      API_UPSTREAM: http://api:3000
+    depends_on:
+      api:
+        condition: service_healthy
+
+  backup:
+    # Tägliche Sicherung mit pg_dump ins Volume "db-backups" (14 Tage aufbewahrt).
+    # Für eine Kopie außerhalb des Servers siehe docs/DEPLOYMENT.md, Abschnitt Backups.
+    build:
+      context: docker/backup
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-gepurzel}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-gepurzel}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+    volumes:
+      - db-backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  db-backups:

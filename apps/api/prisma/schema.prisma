@@ -1,0 +1,69 @@
+// gepurzel.app – Datenmodell
+//
+// Änderungen am Schema immer über Migrationen: `npm run db:migrate -- --name <beschreibung>`.
+// In Produktion läuft ausschließlich `prisma migrate deploy` (siehe docs/DEPLOYMENT.md).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  email        String       @unique
+  displayName  String
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  memberships  Membership[]
+  sessions     Session[]
+
+  @@map("users")
+}
+
+model Household {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+
+  @@map("households")
+}
+
+model Membership {
+  userId      String    @db.Uuid
+  householdId String    @db.Uuid
+  role        Role      @default(MEMBER)
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@id([userId, householdId])
+  @@index([householdId])
+  @@map("memberships")
+}
+
+/// Anmeldesitzung. Gespeichert wird nur der SHA-256-Hash des Tokens, nie das Token selbst.
+model Session {
+  id         String   @id
+  userId     String   @db.Uuid
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}

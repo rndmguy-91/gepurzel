@@ -1,0 +1,39 @@
+{
+  "name": "@gepurzel/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "gepurzel.app – REST-API (NestJS, modularer Monolith)",
+  "scripts": {
+    "build": "prisma generate && nest build",
+    "dev": "prisma generate && nest start --watch",
+    "start": "node dist/main.js",
+    "typecheck": "prisma generate && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run --dir src",
+    "test:e2e": "vitest run --dir test",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio"
+  },
+  "dependencies": {
+    "@gepurzel/shared": "*",
+    "@nestjs/common": "^12.7.3",
+    "@nestjs/core": "^12.7.3",
+    "@nestjs/platform-express": "^12.7.3",
+    "@node-rs/argon2": "^2.2.2",
+    "@prisma/adapter-pg": "~7.10.1",
+    "@prisma/client": "~7.10.1",
+    "cookie-parser": "^1.4.7",
+    "helmet": "^9.0.0",
+    "prisma": "~7.10.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.0.15",
+    "@types/cookie-parser": "^1.4.9",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.0.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,90 @@
+# Architektur
+
+gepurzel.app ist ein gemeinsamer, KI-gestützter Lebensorganizer für einen privaten Haushalt.
+Er verbindet Haushalt, Freizeit und persönliche Organisation. Ziel ist **weniger mentale
+Organisationsarbeit**, nicht mehr Produktivität um jeden Preis.
+
+## Überblick
+
+```
+iPhones · Touchscreen · Browser
+            │  HTTPS
+            ▼
+Cloudflare (DNS, Proxy, Schutz)  ── gepurzel.app
+            │
+            ▼
+Hetzner Cloud (Deutschland) · Ubuntu · Coolify (Traefik)
+            │
+            ▼
+┌─────────────────────── docker-compose.prod.yml ───────────────────────┐
+│  web (nginx)  ── /api ──▶  api (NestJS)  ──▶  db (PostgreSQL, Volume)  │
+│  React-PWA                 modularer Monolith       ▲                  │
+│                                                     │                  │
+│                                           backup (pg_dump täglich)     │
+└────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ├──▶ OpenAI API (austauschbar)   – Phase 5
+                              └──◀ MCP-Clients (ChatGPT, Claude) – Phase 5
+```
+
+App und API laufen unter **einer Domain**: nginx liefert die PWA aus und leitet `/api/*` an
+NestJS weiter. Dadurch sind keine CORS-Freigaben nötig und das Session-Cookie bleibt first-party.
+
+## Getroffene Entscheidungen
+
+| Thema            | Entscheidung                                                            | Begründung                                                        |
+| ---------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Backend-Struktur | Modularer Monolith (NestJS-Module), keine Microservices                 | Einfach zu entwickeln, zu betreiben und zu warten                 |
+| Repository       | Monorepo mit npm-Workspaces                                             | Gemeinsame Typen, ein CI-Lauf, atomare Änderungen                 |
+| Validierung      | Zod-Schemas in `packages/shared`                                        | Einmal definiert: API-Prüfung, Formulare, später KI-Tools und MCP |
+| ORM              | Prisma 7 mit `@prisma/adapter-pg`                                       | Typsicher, gute Migrationen                                       |
+| Anmeldung        | Eigene Sessions: zufälliges Token im HttpOnly-Cookie, Argon2id          | Für 2–5 Personen ausreichend, keine externe Abhängigkeit          |
+| CSRF-Schutz      | `SameSite=Lax` + schreibende Anfragen nur mit `application/json`        | Ohne zusätzliche Tokens ausreichend für eine Same-Origin-App      |
+| Benutzer anlegen | Ersteinrichtung legt das erste Konto (OWNER) an, danach nur durch OWNER | Keine offene Registrierung im Internet                            |
+| Frontend         | React + Vite + TanStack Query, PWA via `vite-plugin-pwa`                | Mobile First, auf dem iPhone installierbar                        |
+| Deployment       | Coolify baut `docker-compose.prod.yml` aus dem Repo                     | Selbst gehostet, keine Bindung an einen Cloud-Anbieter            |
+
+### Noch offen (bewusst später)
+
+- **Kalender:** Vorschlag – eigener Kalender plus ICS-Feed zum Abonnieren auf dem iPhone;
+  CalDAV-Zwei-Wege-Sync mit iCloud erst später.
+- **Passkeys** als zusätzliche Anmeldemethode.
+- **Echtzeit-Sync** (z. B. Einkaufsliste): zunächst Polling über TanStack Query, später SSE.
+- **MCP-Server:** als eigenes NestJS-Modul mit OAuth (nötig für externe Clients wie ChatGPT/Claude).
+
+## Sicherheit der Daten
+
+- Session-Tokens werden nur als SHA-256-Hash gespeichert.
+- Passwörter mit Argon2id; Login-Versuche je E-Mail+IP begrenzt (10 pro 15 Minuten).
+- Alle Endpunkte erfordern standardmäßig eine Anmeldung (globaler Guard, Ausnahmen mit `@Public()`).
+- Die Datenbank ist in Produktion nicht von außen erreichbar.
+- Produktionsdatenbank: siehe [DEPLOYMENT.md → Schutz der Datenbank](DEPLOYMENT.md#schutz-der-produktionsdatenbank).
+
+## KI-Integration (ab Phase 5)
+
+Die KI soll kein isolierter Chatbot sein, sondern dieselben Funktionen nutzen wie die App:
+
+```
+          ┌─ REST-Controller ◀── React-App
+Service ──┼─ Function Calling ◀── KI in der App (OpenAI, austauschbar)
+          └─ MCP-Tools ◀── ChatGPT / Claude / andere Assistenten
+```
+
+Jede Aktion (z. B. „To-do anlegen“) wird genau einmal als Service-Methode mit Zod-Schema
+gebaut. Daten und Geschäftslogik bleiben damit unabhängig vom KI-Anbieter.
+
+## Entwicklungsreihenfolge
+
+1. ~~Infrastruktur und Grundsystem~~ – Konten, Haushalt, Berechtigungen, Deployment-Pipeline ✅
+2. **MVP:** Dashboard, To-dos, Kalender
+3. **Haushalt:** Rezepte, Wochenessensplan, Einkaufslisten
+4. **KI:** Function Calling, Sprachsteuerung, MCP
+5. **Lebensplaner:** automatische Wochenplanung, Freizeitvorschläge, Präferenzen
+
+## Neues Fachmodul hinzufügen
+
+1. Schemas in `packages/shared/src/<modul>.ts` (und in `index.ts` exportieren)
+2. Prisma-Modelle ergänzen, `npm run db:migrate -- --name <modul>`
+3. `apps/api/src/<modul>/` mit Modul, Service, Controller; im `AppModule` importieren
+4. Daten immer über `auth.household.id` filtern – jeder Haushalt sieht nur seine Daten
+5. Seite(n) in `apps/web/src/pages/` und Route in `App.tsx`

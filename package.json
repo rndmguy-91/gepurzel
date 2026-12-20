@@ -1,0 +1,36 @@
+{
+  "name": "gepurzel",
+  "private": true,
+  "description": "gepurzel.app – gemeinsamer Lebensorganizer für den Haushalt",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run build -w @gepurzel/shared && concurrently -n shared,api,web -c gray,blue,magenta \"npm run dev -w @gepurzel/shared\" \"npm run dev -w @gepurzel/api\" \"npm run dev -w @gepurzel/web\"",
+    "build": "npm run build -w @gepurzel/shared && npm run build -w @gepurzel/api && npm run build -w @gepurzel/web",
+    "typecheck": "npm run build -w @gepurzel/shared && npm run typecheck --workspaces --if-present",
+    "db:up": "docker compose up -d db",
+    "db:migrate": "npm run db:migrate -w @gepurzel/api",
+    "db:studio": "npm run db:studio -w @gepurzel/api",
+    "format": "prettier --write .",
+    "lint": "eslint .",
+    "test": "npm run test --workspaces --if-present",
+    "format:check": "prettier --check .",
+    "check:db-safety": "node scripts/check-db-safety.mjs",
+    "test:e2e": "npm run build && npm run test:e2e -w @gepurzel/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "prettier": "^3.6.2",
+    "typescript": "~6.0.3",
+    "eslint": "^10.17.0",
+    "@eslint/js": "^10.0.0",
+    "typescript-eslint": "^8.76.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.0.0"
+  }
+}

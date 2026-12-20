@@ -1,0 +1,57 @@
+# Lokale Entwicklung
+#
+#   docker compose up -d db          → nur PostgreSQL (Standard für `npm run dev`)
+#   docker compose --profile full up --build
+#                                    → komplette App wie in Produktion unter http://localhost:8080
+#
+# Die Datenbankdaten liegen im Volume "gepurzel-dev-db" und bleiben bei `docker compose down` erhalten.
+# Erst `docker compose down -v` löscht sie (nur lokal sinnvoll, niemals auf dem Server).
+
+name: gepurzel-dev
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gepurzel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gepurzel}
+      POSTGRES_DB: ${POSTGRES_DB:-gepurzel}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-gepurzel}:${POSTGRES_PASSWORD:-gepurzel}@db:5432/${POSTGRES_DB:-gepurzel}
+      COOKIE_SECURE: 'false'
+      NODE_ENV: development
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - '127.0.0.1:8080:80'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  db-data:
+    name: gepurzel-dev-db
