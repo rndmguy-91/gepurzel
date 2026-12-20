@@ -18,7 +18,7 @@ scripts/         Prüfskripte (u. a. Schutz der Produktionsdatenbank)
 
 ## Lokale Entwicklung
 
-Voraussetzungen: **Node.js 24** (mindestens 24.15) und **Docker Desktop**.
+Voraussetzungen: **Node.js 24** (Version steht in `.nvmrc`, wird von Volta und fnm automatisch genutzt) und **Docker Desktop**.
 
 ```powershell
 npm install
