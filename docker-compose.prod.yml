@@ -1,4 +1,4 @@
-# Produktion – wird von Coolify auf dem Hetzner-Server gebaut und gestartet.
+# Produktion – wird von Coolify auf dem netcup-Server gebaut und gestartet.
 # Ablauf und Einrichtung: docs/DEPLOYMENT.md
 #
 # Pflicht-Variablen (in Coolify unter "Environment Variables" setzen, nie ins Repo):

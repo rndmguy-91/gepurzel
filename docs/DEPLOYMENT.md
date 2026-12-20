@@ -1,7 +1,7 @@
 # Deployment
 
 Ziel: Jeder Push auf `main` wird automatisch geprüft und – nur wenn alles grün ist – auf dem
-Hetzner-Server per Coolify ausgerollt. Die Produktionsdatenbank bleibt dabei immer erhalten.
+netcup-Server per Coolify ausgerollt. Die Produktionsdatenbank bleibt dabei immer erhalten.
 
 ## Ablauf
 
@@ -17,7 +17,7 @@ GitHub Actions (.github/workflows/ci.yml)
    3. Deploy      Coolify-Webhook aufrufen  ← nur wenn 1. und 2. erfolgreich
    │
    ▼
-Coolify auf Hetzner
+Coolify auf netcup
    - baut die Images aus docker-compose.prod.yml
    - startet api: `prisma migrate deploy` → danach die API
    - wartet auf "healthy" (GET /api/health prüft auch die Datenbank)
@@ -59,16 +59,25 @@ in zwei Schritten machen („expand/contract“):
 
 ## Einmalige Einrichtung
 
-### 1. Hetzner-Server
+### 1. netcup-Server
 
-1. Hetzner-Cloud-Konto anlegen und ein Projekt erstellen.
-2. Server anlegen: Standort Deutschland (Nürnberg/Falkenstein), **Ubuntu 24.04**, mindestens
-   2 vCPU / 4 GB RAM (Coolify selbst braucht ~2 GB). SSH-Schlüssel hinterlegen, kein Passwort-Login.
-3. **Hetzner-Firewall** für den Server:
+1. VPS oder Root-Server bei netcup: mindestens 2 vCPU / 4 GB RAM (Coolify selbst braucht ~2 GB).
+2. Im **Server Control Panel (SCP)** das Image **Ubuntu 24.04** installieren und einen
+   SSH-Schlüssel hinterlegen. Danach den Passwort-Login per SSH abschalten
+   (`PasswordAuthentication no` in `/etc/ssh/sshd_config`) und Updates einspielen.
+3. **Firewall** – erlaubt sein sollen nur:
    - eingehend `22/tcp` nur von deiner eigenen IP (oder später über Tailscale/WireGuard)
    - eingehend `80/tcp` und `443/tcp` – ideal nur von den [Cloudflare-IP-Bereichen](https://www.cloudflare.com/ips/)
    - eingehend `8000/tcp` (Coolify-Oberfläche) nur von deiner IP, bis Coolify eine eigene Domain mit HTTPS hat
-4. Optional: Hetzner-Backups/Snapshots für den Server aktivieren (zusätzlich zu den DB-Backups).
+
+   Am besten eine Firewall **vor** dem Server nutzen, wenn das SCP eine anbietet. Mit einer
+   Firewall auf dem Server selbst (`ufw`) gilt: **Docker umgeht ufw** für veröffentlichte
+   Container-Ports. Die Coolify-Ports (8000, 6001, 6002) wären dann trotz ufw-Regel offen.
+   In diesem Fall die Regeln zusätzlich in der iptables-Kette `DOCKER-USER` setzen
+   (z. B. mit dem Hilfsskript `ufw-docker`) und von außen mit einem Portscan prüfen.
+
+4. Optional: Snapshots des Servers im SCP anlegen, vor allem vor größeren Änderungen
+   (zusätzlich zu den DB-Backups).
 
 ### 2. Coolify installieren
 
@@ -152,7 +161,7 @@ Der Service `backup` legt `pg_dump`-Dateien (Custom-Format) im Volume `db-backup
 bei jedem Containerstart und dann täglich um `BACKUP_HOUR` Uhr (UTC).
 
 **Wichtig:** Diese Backups liegen auf demselben Server. Für echte Sicherheit zusätzlich eine
-Kopie außerhalb, z. B. auf eine Hetzner Storage Box (~3–4 €/Monat) per `rsync`/`rclone`-Cronjob
+Kopie außerhalb, idealerweise bei einem anderen Anbieter (z. B. eine Storage Box, ~3–4 €/Monat) per `rsync`/`rclone`-Cronjob
 oder über die S3-Backup-Funktion von Coolify. Das ist der nächste Ausbauschritt.
 
 ### Backup manuell erstellen (z. B. vor einer heiklen Migration)

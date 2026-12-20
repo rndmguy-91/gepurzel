@@ -13,7 +13,7 @@ iPhones · Touchscreen · Browser
 Cloudflare (DNS, Proxy, Schutz)  ── gepurzel.app
             │
             ▼
-Hetzner Cloud (Deutschland) · Ubuntu · Coolify (Traefik)
+netcup-Server (Deutschland) · Ubuntu · Coolify (Traefik)
             │
             ▼
 ┌─────────────────────── docker-compose.prod.yml ───────────────────────┐

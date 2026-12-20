@@ -4,7 +4,7 @@ Gemeinsamer, KI-gestützter Lebensorganizer für unseren Haushalt: Kalender, To-
 Einkaufsliste, Wunschlisten, Freizeit und Projekte.
 
 - **Architektur und Entscheidungen:** [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
-- **Deployment (Hetzner + Coolify):** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+- **Deployment (netcup + Coolify):** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 
 ## Aufbau
 
