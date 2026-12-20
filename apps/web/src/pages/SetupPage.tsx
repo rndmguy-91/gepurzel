@@ -22,12 +22,14 @@ export function SetupPage() {
 
   return (
     <main className="auth-page">
-      <div className="card">
-        <div className="brand">🐻 gepurzel</div>
-        <h1>Einrichtung</h1>
-        <p className="muted">
-          Lege euren Haushalt und dein Konto an. Weitere Personen kannst du danach hinzufügen.
-        </p>
+      <div className="auth-card">
+        <header>
+          <div className="wordmark">gepurzel</div>
+          <h1>Einrichtung</h1>
+          <p className="muted">
+            Lege euren Haushalt und dein Konto an. Weitere Personen kannst du danach hinzufügen.
+          </p>
+        </header>
         <form onSubmit={onSubmit} noValidate>
           <Field
             label="Name des Haushalts"
@@ -45,7 +47,7 @@ export function SetupPage() {
             required
           />
           <FormError error={validationError ?? setup.error} />
-          <button type="submit" disabled={setup.isPending}>
+          <button className="button block" type="submit" disabled={setup.isPending}>
             {setup.isPending ? 'Wird eingerichtet …' : 'Haushalt anlegen'}
           </button>
         </form>

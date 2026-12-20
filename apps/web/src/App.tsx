@@ -1,8 +1,13 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { useAuthStatus, useMe } from './auth';
-import { DashboardPage } from './pages/DashboardPage';
+import { AppShell } from './components/AppShell';
+import { CalendarPage } from './pages/CalendarPage';
+import { FoodPage, RecipesPage, ShoppingPage } from './pages/FoodPage';
+import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
+import { TodosPage } from './pages/TodosPage';
 
 /** Entscheidet anhand des Anmeldestatus, was angezeigt wird: Einrichtung, Anmeldung oder App. */
 export function App() {
@@ -16,7 +21,9 @@ export function App() {
     return (
       <div className="center">
         <p>Der Server ist gerade nicht erreichbar.</p>
-        <button onClick={() => window.location.reload()}>Erneut versuchen</button>
+        <button className="button" onClick={() => window.location.reload()}>
+          Erneut versuchen
+        </button>
       </div>
     );
   }
@@ -25,7 +32,17 @@ export function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<DashboardPage me={me.data} />} />
+      <Route element={<AppShell />}>
+        <Route index element={<HomePage me={me.data} />} />
+        <Route path="kalender" element={<CalendarPage me={me.data} />} />
+        <Route path="todos" element={<TodosPage />} />
+        <Route path="essen" element={<FoodPage />}>
+          <Route index element={<Navigate to="einkauf" replace />} />
+          <Route path="einkauf" element={<ShoppingPage />} />
+          <Route path="rezepte" element={<RecipesPage />} />
+        </Route>
+        <Route path="einstellungen" element={<SettingsPage me={me.data} />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

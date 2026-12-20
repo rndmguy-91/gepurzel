@@ -22,9 +22,11 @@ export function LoginPage() {
 
   return (
     <main className="auth-page">
-      <div className="card">
-        <div className="brand">🐻 gepurzel</div>
-        <h1>Willkommen zurück</h1>
+      <div className="auth-card">
+        <header>
+          <div className="wordmark">gepurzel</div>
+          <h1>Willkommen zurück</h1>
+        </header>
         <form onSubmit={onSubmit} noValidate>
           <Field label="E-Mail" name="email" type="email" autoComplete="username" required />
           <Field
@@ -35,7 +37,7 @@ export function LoginPage() {
             required
           />
           <FormError error={validationError ?? login.error} />
-          <button type="submit" disabled={login.isPending}>
+          <button className="button block" type="submit" disabled={login.isPending}>
             {login.isPending ? 'Anmelden …' : 'Anmelden'}
           </button>
         </form>

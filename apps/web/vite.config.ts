@@ -15,8 +15,8 @@ export default defineConfig({
         lang: 'de',
         start_url: '/',
         display: 'standalone',
-        background_color: '#fbf6ef',
-        theme_color: '#8a5a3b',
+        background_color: '#ffffff',
+        theme_color: '#ffffff',
         icons: [
           { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -39,6 +39,6 @@ export default defineConfig({
   server: {
     port: 5173,
     // Lokal leitet Vite /api an NestJS weiter, in Produktion übernimmt das nginx
-    proxy: { '/api': 'http://localhost:3000' },
+    proxy: { '/api': process.env['API_PROXY_TARGET'] ?? 'http://localhost:3000' },
   },
 });

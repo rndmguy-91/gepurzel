@@ -1,0 +1,139 @@
+/*
+ * Design Tokens – die einzige Stelle, an der Farben, Schrift, Abstände und Radien festgelegt werden.
+ *
+ * Regeln:
+ * - Komponenten verwenden nur die semantischen Tokens (--color-*, --padding-*, --gap-*, --radius-* …),
+ *   nie direkt die Grundwerte (--gray-*, --space-*) und nie feste Werte wie #000 oder 16px.
+ * - Eine Anpassung (z. B. eine Primärfarbe) passiert hier und wirkt sofort überall.
+ *
+ * Aktuell bewusst nur Schwarz-Weiß. Primär- und Sekundärfarbe sind schon als Tokens angelegt
+ * und zeigen vorerst auf Graustufen.
+ */
+:root {
+  /* ---------- Grundpalette ---------- */
+  --white: #ffffff;
+  --gray-50: #f6f6f6;
+  --gray-100: #eeeeee;
+  --gray-200: #e0e0e0;
+  --gray-300: #cccccc;
+  --gray-500: #8c8c8c;
+  --gray-600: #6b6b6b;
+  --gray-800: #2a2a2a;
+  --gray-900: #111111;
+  --black: #000000;
+
+  /* ---------- Farben (semantisch) ---------- */
+  --color-bg: var(--white); /* Seitenhintergrund */
+  --color-surface: var(--gray-50); /* Karten, Gruppen, Eingabefelder */
+  --color-surface-pressed: var(--gray-100);
+  --color-text: var(--gray-900);
+  --color-text-muted: var(--gray-600);
+  --color-text-subtle: var(--gray-500);
+  --color-border: var(--gray-200);
+  --color-border-strong: var(--gray-300);
+
+  --color-primary: var(--gray-900); /* später: Markenfarbe */
+  --color-primary-pressed: var(--black);
+  --color-on-primary: var(--white);
+  --color-secondary: var(--gray-100); /* später: Zweitfarbe */
+  --color-secondary-pressed: var(--gray-200);
+  --color-on-secondary: var(--gray-900);
+
+  --color-danger: var(--gray-900); /* Fehler: vorerst schwarz, mit Symbol gekennzeichnet */
+  --color-focus: var(--gray-900);
+  --color-tab-active: var(--color-text);
+  --color-tab-inactive: var(--gray-500);
+
+  /* ---------- Schrift ---------- */
+  --font-family:
+    'Google Sans Variable', 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --font-size-xs: 0.6875rem; /* 11px – Tab-Beschriftung */
+  --font-size-sm: 0.8125rem; /* 13px – Hinweise */
+  --font-size-md: 1rem; /* 16px – Fließtext, Eingaben (verhindert Zoom auf iOS) */
+  --font-size-lg: 1.125rem; /* 18px */
+  --font-size-xl: 1.375rem; /* 22px – Abschnittsüberschrift */
+  --font-size-2xl: 1.75rem; /* 28px */
+  --font-size-3xl: 2.125rem; /* 34px – Seitentitel */
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.1;
+  --line-height-snug: 1.3;
+  --line-height-normal: 1.5;
+
+  --tracking-heading: -0.05em; /* entspricht -50 Laufweite in Figma/Adobe */
+  --tracking-normal: 0;
+
+  /* ---------- Abstände (4px-Raster) ---------- */
+  --space-0: 0;
+  --space-1: 0.25rem; /* 4px */
+  --space-2: 0.5rem; /* 8px */
+  --space-3: 0.75rem; /* 12px */
+  --space-4: 1rem; /* 16px */
+  --space-5: 1.25rem; /* 20px */
+  --space-6: 1.5rem; /* 24px */
+  --space-8: 2rem; /* 32px */
+  --space-10: 2.5rem; /* 40px */
+  --space-12: 3rem; /* 48px */
+
+  /* Innenabstände */
+  --padding-page-x: var(--space-5);
+  --padding-page-top: var(--space-4);
+  --padding-page-bottom: var(--space-8);
+  --padding-card: var(--space-4);
+  --padding-row-y: var(--space-3);
+  --padding-row-x: var(--space-4);
+  --padding-control-y: var(--space-3);
+  --padding-control-x: var(--space-5);
+
+  /* Zwischenabstände (gap) */
+  --gap-xs: var(--space-1);
+  --gap-sm: var(--space-2);
+  --gap-md: var(--space-3);
+  --gap-lg: var(--space-4);
+  --gap-section: var(--space-8);
+
+  /* ---------- Radien ---------- */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 999px;
+
+  --radius-card: var(--radius-lg);
+  --radius-control: var(--radius-md);
+
+  /* ---------- Rahmen, Schatten ---------- */
+  --border-width: 1px;
+  --focus-ring-width: 2px;
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 12px rgb(0 0 0 / 6%);
+
+  /* ---------- Größen ---------- */
+  --size-touch: 44px; /* Mindestgröße für Tippflächen (Apple-Richtlinie) */
+  --size-icon-sm: 20px;
+  --size-icon-md: 24px;
+  --size-icon-lg: 40px;
+  --size-tabbar: 56px; /* ohne Home-Indikator-Bereich des iPhones */
+  --size-content-max: 640px;
+
+  /* ---------- Bewegung, Ebenen ---------- */
+  --duration-fast: 120ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --z-tabbar: 10;
+  --z-sticky: 5;
+
+  /* ---------- Kalender ---------- */
+  --calendar-hour-height: 64px; /* Höhe einer Stunde in der Tagesansicht */
+  --calendar-gutter: 3rem; /* Breite der Uhrzeitspalte */
+  --calendar-event-inset: 2px; /* Abstand der Termine zum Spaltenrand */
+  --color-event-single-bg: var(--color-secondary); /* Termin einer Person */
+  --color-event-single-text: var(--color-on-secondary);
+  --color-event-single-marker: var(--color-primary); /* Markierungsstreifen links */
+  --color-event-shared-bg: var(--color-primary); /* gemeinsamer Termin */
+  --color-event-shared-text: var(--color-on-primary);
+  --color-now: var(--color-primary); /* Linie für die aktuelle Uhrzeit */
+}
