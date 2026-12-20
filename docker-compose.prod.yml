@@ -41,6 +41,14 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-gepurzel}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gepurzel}
       COOKIE_SECURE: 'true'
       SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Berlin}
+      # Google Kalender (optional, siehe docs/GOOGLE-KALENDER.md)
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      # KI (optional, Phase 5)
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy

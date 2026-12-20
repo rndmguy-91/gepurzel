@@ -7,6 +7,7 @@ import { useLogout } from '../auth';
 import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
 import { PageHeader } from '../components/PageHeader';
+import { GoogleSection } from '../settings/GoogleSection';
 
 export function SettingsPage({ me }: { me: Me }) {
   const logout = useLogout();
@@ -51,6 +52,8 @@ export function SettingsPage({ me }: { me: Me }) {
         </ul>
         {me.household.role === 'OWNER' && <AddMemberForm />}
       </section>
+
+      <GoogleSection />
 
       <button
         className="button secondary block"

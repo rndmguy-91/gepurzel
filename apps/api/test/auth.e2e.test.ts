@@ -182,6 +182,115 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
     expect(forbidden.status).toBe(403);
   });
 
+  it('verwaltet Termine: gemeinsam, im Zeitraum, nur mit Personen des Haushalts', async () => {
+    const headers = { cookie: ownerCookie };
+    const members = (await (await fetch(`${BASE}/household/members`, { headers })).json()) as {
+      id: string;
+    }[];
+    const ids = members.map((m) => m.id);
+
+    const created = await fetch(
+      `${BASE}/events`,
+      json(
+        'POST',
+        {
+          title: 'Abendessen',
+          startsAt: '2026-12-20T18:00:00.000Z',
+          endsAt: '2026-12-20T19:30:00.000Z',
+          participantIds: ids,
+        },
+        ownerCookie,
+      ),
+    );
+    expect(created.status).toBe(201);
+    const event = (await created.json()) as { id: string; participantIds: string[] };
+    expect(event.participantIds).toHaveLength(2);
+
+    const inRange = await fetch(
+      `${BASE}/events?from=2026-12-20T00:00:00.000Z&to=2026-12-21T00:00:00.000Z`,
+      { headers },
+    );
+    expect(await inRange.json()).toHaveLength(1);
+    const outOfRange = await fetch(
+      `${BASE}/events?from=2026-12-21T00:00:00.000Z&to=2026-12-22T00:00:00.000Z`,
+      { headers },
+    );
+    expect(await outOfRange.json()).toHaveLength(0);
+
+    const stranger = await fetch(
+      `${BASE}/events`,
+      json(
+        'POST',
+        {
+          title: 'Fremd',
+          startsAt: '2026-12-20T18:00:00.000Z',
+          endsAt: '2026-12-20T19:00:00.000Z',
+          participantIds: ['00000000-0000-4000-8000-000000000000'],
+        },
+        ownerCookie,
+      ),
+    );
+    expect(stranger.status).toBe(400);
+
+    const removed = await fetch(`${BASE}/events/${event.id}`, json('DELETE', {}, ownerCookie));
+    expect(removed.status).toBe(204);
+  });
+
+  it('verwaltet To-dos: Erinnerungen bleiben beim Abhaken erhalten, Vorschläge ohne Datum', async () => {
+    const reminder = await fetch(
+      `${BASE}/todos`,
+      json(
+        'POST',
+        { title: 'Gelbe Tonne', dueDate: '2026-12-20', kind: 'REMINDER', color: 'yellow' },
+        ownerCookie,
+      ),
+    );
+    expect(reminder.status).toBe(201);
+    const { id } = (await reminder.json()) as { id: string };
+
+    const done = await fetch(`${BASE}/todos/${id}`, json('PATCH', { done: true }, ownerCookie));
+    expect(await done.json()).toMatchObject({
+      done: true,
+      kind: 'REMINDER',
+      color: 'yellow',
+      dueDate: '2026-12-20',
+    });
+
+    await fetch(`${BASE}/todos`, json('POST', { title: 'Keller aufräumen' }, ownerCookie));
+    const suggestions = await fetch(`${BASE}/todos/suggestions?date=2026-12-20`, {
+      headers: { cookie: ownerCookie },
+    });
+    expect(await suggestions.json()).toEqual([
+      expect.objectContaining({ todo: expect.objectContaining({ title: 'Keller aufräumen' }) }),
+    ]);
+  });
+
+  it('führt doppelte Einkaufsartikel zusammen und erkennt die Kategorie', async () => {
+    const first = (await (
+      await fetch(`${BASE}/shopping`, json('POST', { name: 'Tomaten' }, ownerCookie))
+    ).json()) as { id: string; category: string };
+    expect(first.category).toBe('produce');
+
+    const again = (await (
+      await fetch(
+        `${BASE}/shopping`,
+        json('POST', { name: 'tomaten', quantity: '1 kg' }, ownerCookie),
+      )
+    ).json()) as { id: string; quantity: string };
+    expect(again).toMatchObject({ id: first.id, quantity: '1 kg' });
+
+    await fetch(`${BASE}/shopping/${first.id}`, json('PATCH', { done: true }, ownerCookie));
+    const list = (await (
+      await fetch(`${BASE}/shopping`, { headers: { cookie: ownerCookie } })
+    ).json()) as { done: boolean }[];
+    expect(list).toEqual([expect.objectContaining({ done: true })]);
+  });
+
+  it('zeigt Google Kalender ohne Zugangsdaten als nicht eingerichtet', async () => {
+    const res = await fetch(`${BASE}/integrations/google`, { headers: { cookie: ownerCookie } });
+    expect(await res.json()).toMatchObject({ configured: false, connected: false });
+  });
+
   it('meldet ab und macht die Sitzung ungültig', async () => {
     const res = await fetch(`${BASE}/auth/logout`, json('POST', {}, ownerCookie));
     expect(res.status).toBe(204);

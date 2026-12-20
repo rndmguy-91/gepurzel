@@ -1,17 +1,33 @@
 import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import { AiModule } from './ai/ai.module';
 import { AuthModule } from './auth/auth.module';
+import { CalendarModule } from './calendar/calendar.module';
 import { JsonOnlyMiddleware } from './common/json-only.middleware';
 import { ConfigModule } from './config/config.module';
+import { GoogleModule } from './google/google.module';
 import { HealthModule } from './health/health.module';
 import { HouseholdModule } from './household/household.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { ShoppingModule } from './shopping/shopping.module';
+import { TodosModule } from './todos/todos.module';
 
 /**
  * Modularer Monolith: Jede Fachfunktion ist ein eigenes Nest-Modul.
  * Neue Module (todos, calendar, recipes, shopping, ai, …) werden hier ergänzt.
  */
 @Module({
-  imports: [ConfigModule, PrismaModule, AuthModule, HealthModule, HouseholdModule],
+  imports: [
+    ConfigModule,
+    PrismaModule,
+    AuthModule,
+    HealthModule,
+    HouseholdModule,
+    GoogleModule,
+    CalendarModule,
+    TodosModule,
+    ShoppingModule,
+    AiModule,
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

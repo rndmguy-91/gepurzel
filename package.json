@@ -11,6 +11,7 @@
   },
   "scripts": {
     "dev": "npm run build -w @gepurzel/shared && concurrently -n shared,api,web -c gray,blue,magenta \"npm run dev -w @gepurzel/shared\" \"npm run dev -w @gepurzel/api\" \"npm run dev -w @gepurzel/web\"",
+    "dev:lan": "npm run build -w @gepurzel/shared && concurrently -n shared,api,web -c gray,blue,magenta \"npm run dev -w @gepurzel/shared\" \"npm run dev -w @gepurzel/api\" \"npm run dev -w @gepurzel/web -- --host\"",
     "build": "npm run build -w @gepurzel/shared && npm run build -w @gepurzel/api && npm run build -w @gepurzel/web",
     "typecheck": "npm run build -w @gepurzel/shared && npm run typecheck --workspaces --if-present",
     "db:up": "docker compose up -d db",

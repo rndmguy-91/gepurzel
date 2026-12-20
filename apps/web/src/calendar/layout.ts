@@ -6,6 +6,8 @@ export type CalendarEvent = {
   end: Date;
   /** IDs der beteiligten Personen. Mehrere Personen = gemeinsamer Termin. */
   participantIds: string[];
+  /** Ganztägig: steht über der Zeitachse statt darin */
+  allDay?: boolean;
 };
 
 /** Position eines Termins im Raster: Minuten ab Tagesbeginn und Spaltenbereich. */
@@ -46,7 +48,9 @@ export function layoutDay(
   const dayEnd = dayStart + MINUTES_PER_DAY * 60_000;
 
   return events
-    .filter((event) => event.start.getTime() < dayEnd && event.end.getTime() > dayStart)
+    .filter(
+      (event) => !event.allDay && event.start.getTime() < dayEnd && event.end.getTime() > dayStart,
+    )
     .flatMap((event) => {
       const columns = event.participantIds
         .map((id) => columnIds.indexOf(id))

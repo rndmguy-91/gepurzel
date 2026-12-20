@@ -7,6 +7,8 @@ gepurzel ist eine ruhige, ernsthafte Alltags-App. Das Design soll entlasten, nic
 - **Mobile first:** Zuerst wird alles für das iPhone gebaut. Tablet, Desktop und der große Touchscreen folgen später über `min-width`-Media-Queries.
 - **Schwarz-Weiß:** Vorerst nur Graustufen. Primär- und Sekundärfarbe sind als Tokens angelegt und zeigen noch auf Grau. Später ändert sich nur der Token.
 - **Keine bunten Icons oder Emojis** in der Oberfläche. Icons übernehmen immer die Textfarbe.
+- **Farbe nur, wo sie Information trägt:** Erinnerungen (z. B. Farbe der Mülltonne) und
+  Einkaufskategorien. Auch diese Farben sind Tokens (`--color-tag-*`, `--color-category-*`).
 - **Design Tokens statt fester Werte:** Komponenten verwenden ausschließlich Tokens.
 
 ## Design Tokens
@@ -58,6 +60,26 @@ Unten eine feste Tab-Leiste (`apps/web/src/components/TabBar.tsx`) mit fünf Ber
 
 Wunschliste und Freizeit kommen später als weitere Bereiche dazu.
 
+Über der Tab-Leiste liegt die **KI-Leiste** (`components/AiBar.tsx`): Plus für Bilder,
+Textfeld, Mikrofon für Spracheingabe (Web Speech API, braucht HTTPS). Sie fehlt nur in den
+Einstellungen. Neue Einträge legt man mit dem **runden schwarzen Plus** oben rechts an
+(To-dos, Kalender); Formulare öffnen sich als Bottom Sheet (`components/Sheet.tsx`).
+
+## Home
+
+1. **Erinnerungen:** farbige Karten, waagerecht scrollbar (To-dos mit „Wichtige Erinnerung“).
+2. **Termine heute:** eine Spalte pro Person, gemeinsame Termine über beide; der jeweils
+   nächste Termin ist umrandet.
+3. **To-dos heute**, darunter **Vorschläge**, wenn weniger als drei offen sind.
+
+## Einkauf
+
+Eingabefeld mit Vorschlägen aus dem Katalog (`packages/shared/src/shopping.ts`). Nach der
+Auswahl erscheint darunter eine Mengenleiste mit passenden Mengen (z. B. „500 g“ bei
+Hackfleisch, „1 l“ bei Milch) und einem kleinen Feld für eigene Mengen. Artikel stehen als
+Kacheln in der Farbe ihrer Kategorie, mit Anfangsbuchstabe. Antippen hakt sie ab, unter
+„Zuletzt gekauft“ holt ein Tippen sie zurück.
+
 ## Kalender-Tagesansicht
 
 - Zeitachse 0–24 Uhr, die Seite scrollt senkrecht. Beim Öffnen springt sie zur aktuellen Uhrzeit.
@@ -66,4 +88,7 @@ Wunschliste und Freizeit kommen später als weitere Bereiche dazu.
 - **Gemeinsame Termine:** schwarzer Block, der sich über die Spalten aller Beteiligten erstreckt.
 - Eine Linie zeigt die aktuelle Uhrzeit.
 - Die Positionen berechnet `apps/web/src/calendar/layout.ts`, mit Tests.
-- Noch offen: Termine aus dem Backend und mehrere Termine, die sich in einer Spalte überschneiden. In der lokalen Entwicklung zeigt der Kalender bis dahin Beispieltermine, in der gebauten App ist er leer.
+- Weitere Ansichten wie im Apple-Kalender: Tag (alle in einer Spalte), Woche und Monat mit
+  bis zu drei Einträgen pro Tag, Jahr mit zwölf Mini-Monaten. Ansicht und Datum stehen in der
+  URL (`/kalender?ansicht=monat&datum=2026-12-20`).
+- Noch offen: Termine, die sich in einer Spalte überschneiden, liegen übereinander.

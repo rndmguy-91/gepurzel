@@ -6,6 +6,7 @@ Einkaufsliste, Wunschlisten, Freizeit und Projekte.
 - **Architektur und Entscheidungen:** [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md)
 - **Deployment (netcup + Coolify):** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
 - **Design, Tokens, Icons:** [docs/DESIGN.md](docs/DESIGN.md)
+- **Google Kalender anbinden:** [docs/GOOGLE-KALENDER.md](docs/GOOGLE-KALENDER.md)
 
 ## Aufbau
 

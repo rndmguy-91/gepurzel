@@ -19,24 +19,28 @@ enum Role {
 }
 
 model User {
-  id           String       @id @default(uuid()) @db.Uuid
-  email        String       @unique
+  id           String            @id @default(uuid()) @db.Uuid
+  email        String            @unique
   displayName  String
   passwordHash String
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
   memberships  Membership[]
   sessions     Session[]
+  google       GoogleConnection?
 
   @@map("users")
 }
 
 model Household {
-  id          String       @id @default(uuid()) @db.Uuid
+  id          String          @id @default(uuid()) @db.Uuid
   name        String
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
   memberships Membership[]
+  events      CalendarEvent[]
+  todos       Todo[]
+  shopping    ShoppingItem[]
 
   @@map("households")
 }
@@ -66,4 +70,107 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+/// Termin im Haushaltskalender. Beteiligte Personen als Liste von User-IDs:
+/// eine Person = Einzeltermin, mehrere = gemeinsamer Termin.
+model CalendarEvent {
+  id                 String            @id @default(uuid()) @db.Uuid
+  householdId        String            @db.Uuid
+  title              String
+  notes              String?
+  location           String?
+  startsAt           DateTime
+  endsAt             DateTime
+  allDay             Boolean           @default(false)
+  participantIds     String[]          @db.Uuid
+  createdById        String?           @db.Uuid
+  /// Gesetzt, wenn der Termin aus einem Google Kalender stammt oder dorthin übertragen wurde
+  googleConnectionId String?           @db.Uuid
+  googleEventId      String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  household          Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  googleConnection   GoogleConnection? @relation(fields: [googleConnectionId], references: [id], onDelete: Cascade)
+  todos              Todo[]
+
+  @@unique([googleConnectionId, googleEventId])
+  @@index([householdId, startsAt])
+  @@map("calendar_events")
+}
+
+enum TodoKind {
+  /// normale Aufgabe
+  TASK
+  /// wichtige Erinnerung, steht auf Home ganz oben (z. B. Mülltonne rausstellen)
+  REMINDER
+}
+
+enum TodoSource {
+  MANUAL
+  AI
+  EXTERNAL
+}
+
+model Todo {
+  id          String         @id @default(uuid()) @db.Uuid
+  householdId String         @db.Uuid
+  title       String
+  notes       String?
+  /// Tag, an dem es erledigt werden soll (ohne Uhrzeit). Leer = irgendwann.
+  dueDate     DateTime?      @db.Date
+  /// Zuständige Person. Leer = alle im Haushalt.
+  assigneeId  String?        @db.Uuid
+  kind        TodoKind       @default(TASK)
+  /// Farbmarkierung, z. B. für Mülltonnen: yellow, green, brown, blue, black, red
+  color       String?
+  source      TodoSource     @default(MANUAL)
+  eventId     String?        @db.Uuid
+  doneAt      DateTime?
+  createdById String?        @db.Uuid
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  event       CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, dueDate])
+  @@map("todos")
+}
+
+model ShoppingItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  householdId String    @db.Uuid
+  name        String
+  /// Freitext wie "2", "500 g", "1 Packung"
+  quantity    String?
+  /// Kategorie aus dem Katalog in @gepurzel/shared (z. B. produce, meat, dairy)
+  category    String
+  /// Gesetzt = gekauft
+  doneAt      DateTime?
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, doneAt])
+  @@map("shopping_items")
+}
+
+/// Verbindung einer Person zu ihrem Google Kalender.
+/// Das Refresh-Token ist mit TOKEN_ENCRYPTION_KEY verschlüsselt (AES-256-GCM).
+model GoogleConnection {
+  id              String          @id @default(uuid()) @db.Uuid
+  userId          String          @unique @db.Uuid
+  householdId     String          @db.Uuid
+  googleEmail     String
+  refreshTokenEnc String
+  calendarId      String          @default("primary")
+  lastSyncedAt    DateTime?
+  syncError       String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events          CalendarEvent[]
+
+  @@map("google_connections")
 }

@@ -102,13 +102,16 @@ mit HTTPS betreiben und Port 8000 in der Firewall wieder schließen.
    bekommen keine Domain.
 4. **Environment Variables** (als „Secret“/gesperrt markieren):
 
-   | Variable            | Wert                                                  |
-   | ------------------- | ----------------------------------------------------- |
-   | `POSTGRES_PASSWORD` | Ausgabe von `openssl rand -hex 32` (nur Hex-Zeichen!) |
-   | `POSTGRES_USER`     | optional, Standard `gepurzel`                         |
-   | `POSTGRES_DB`       | optional, Standard `gepurzel`                         |
-   | `SESSION_TTL_DAYS`  | optional, Standard `30`                               |
-   | `BACKUP_KEEP_DAYS`  | optional, Standard `14`                               |
+   | Variable                                                                                  | Wert                                                                          |
+   | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+   | `POSTGRES_PASSWORD`                                                                       | Ausgabe von `openssl rand -hex 32` (nur Hex-Zeichen!)                         |
+   | `POSTGRES_USER`                                                                           | optional, Standard `gepurzel`                                                 |
+   | `POSTGRES_DB`                                                                             | optional, Standard `gepurzel`                                                 |
+   | `SESSION_TTL_DAYS`                                                                        | optional, Standard `30`                                                       |
+   | `BACKUP_KEEP_DAYS`                                                                        | optional, Standard `14`                                                       |
+   | `APP_TIMEZONE`                                                                            | optional, Standard `Europe/Berlin`                                            |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL`, `TOKEN_ENCRYPTION_KEY` | optional, für Google Kalender, siehe [GOOGLE-KALENDER.md](GOOGLE-KALENDER.md) |
+   | `OPENAI_API_KEY`                                                                          | optional, für die KI (Phase 5)                                                |
 
    Das Passwort zusätzlich im Passwortmanager ablegen – ohne es sind Backups schwer nutzbar.
 

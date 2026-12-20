@@ -23,3 +23,23 @@ describe('parseEnv', () => {
     ).toThrow(/COOKIE_SECURE/);
   });
 });
+
+describe('optionale Integrationen', () => {
+  const base = { DATABASE_URL: 'postgresql://x' };
+
+  it('behandelt leere Werte wie nicht gesetzt', () => {
+    expect(() => parseEnv({ ...base, GOOGLE_CLIENT_ID: '', OPENAI_API_KEY: '' })).not.toThrow();
+  });
+
+  it('verlangt für Google alle Werte und einen Schlüssel', () => {
+    expect(() => parseEnv({ ...base, GOOGLE_CLIENT_ID: 'id' })).toThrow('GOOGLE_CLIENT_SECRET');
+    expect(() =>
+      parseEnv({
+        ...base,
+        GOOGLE_CLIENT_ID: 'id',
+        GOOGLE_CLIENT_SECRET: 'secret',
+        GOOGLE_REDIRECT_URL: 'https://gepurzel.app/api/integrations/google/callback',
+      }),
+    ).toThrow('TOKEN_ENCRYPTION_KEY');
+  });
+});

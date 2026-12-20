@@ -1,13 +1,16 @@
-import {
-  CalendarBlankIcon,
-  CaretRightIcon,
-  ForkKnifeIcon,
-  ListChecksIcon,
-  type Icon,
-} from '@phosphor-icons/react';
-import type { Me } from '@gepurzel/shared';
-import { Link } from 'react-router';
+import { useState } from 'react';
+import { PlusIcon } from '@phosphor-icons/react';
+import type { Me, TodoDto } from '@gepurzel/shared';
 import { PageHeader } from '../components/PageHeader';
+import { useEvents, useMembers, useTodoSuggestions, useTodos } from '../data/hooks';
+import { ReminderStrip } from '../home/ReminderStrip';
+import { TodayEvents } from '../home/TodayEvents';
+import { addDays, startOfDay, toIsoDate } from '../lib/dates';
+import { TodoRow } from '../todos/TodoRow';
+import { TodoSheet } from '../todos/TodoSheet';
+
+/** Unter dieser Zahl offener To-dos für heute schlägt Home weitere vor. */
+const SUGGEST_BELOW = 3;
 
 function greeting(date = new Date()): string {
   const hour = date.getHours();
@@ -16,39 +19,83 @@ function greeting(date = new Date()): string {
   return 'Guten Abend';
 }
 
-const TODAY: { to: string; icon: Icon; title: string; text: string }[] = [
-  { to: '/kalender', icon: CalendarBlankIcon, title: 'Kalender', text: 'Eure Termine für heute' },
-  { to: '/todos', icon: ListChecksIcon, title: 'To-dos', text: 'Heute ist nichts fällig' },
-  { to: '/essen', icon: ForkKnifeIcon, title: 'Essen', text: 'Noch nichts geplant' },
-];
-
 export function HomePage({ me }: { me: Me }) {
-  const date = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = startOfDay(new Date());
+  const todayIso = toIsoDate(today);
+  const members = useMembers();
+  const events = useEvents(today, addDays(today, 1));
+  const todos = useTodos();
+  const [sheet, setSheet] = useState<{ open: boolean; todo: TodoDto | null }>({
+    open: false,
+    todo: null,
+  });
+  const openTodo = (todo: TodoDto | null) => setSheet({ open: true, todo });
+
+  const all = todos.data ?? [];
+  const dueToday = (t: TodoDto) => t.dueDate !== null && t.dueDate <= todayIso;
+  const reminders = all.filter((t) => t.kind === 'REMINDER' && !t.done && dueToday(t));
+  const todayTodos = all.filter(
+    (t) =>
+      t.kind === 'TASK' &&
+      ((!t.done && dueToday(t)) || (t.done && t.doneAt?.slice(0, 10) === todayIso)),
+  );
+  const openCount = todayTodos.filter((t) => !t.done).length;
+  const suggestions = useTodoSuggestions(todayIso, todos.isSuccess && openCount < SUGGEST_BELOW);
 
   return (
     <main className="page">
       <PageHeader
         title={`${greeting()}, ${me.user.displayName}`}
-        subtitle={date.format(new Date())}
+        subtitle={today.toLocaleDateString('de-DE', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+        })}
       />
 
+      <ReminderStrip reminders={reminders} members={members.data} onOpen={openTodo} />
+
+      {members.data && <TodayEvents me={me} members={members.data} events={events.data ?? []} />}
+
       <section className="section">
-        <h2 className="section-title">Heute</h2>
-        <ul className="list">
-          {TODAY.map(({ to, icon: RowIcon, title, text }) => (
-            <li key={to}>
-              <Link className="list-row" to={to}>
-                <RowIcon aria-hidden />
-                <span className="list-row-text">
-                  {title}
-                  <small>{text}</small>
-                </span>
-                <CaretRightIcon className="list-row-chevron" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="section-head">
+          <h2 className="section-title">To-dos heute</h2>
+          <button type="button" className="section-link" onClick={() => openTodo(null)}>
+            <PlusIcon className="icon-sm" aria-hidden /> Neu
+          </button>
+        </div>
+        {todayTodos.length > 0 ? (
+          <ul className="list">
+            {todayTodos.map((todo) => (
+              <li key={todo.id}>
+                <TodoRow todo={todo} members={members.data} onOpen={openTodo} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          todos.isSuccess && <p className="muted">Für heute ist nichts geplant.</p>
+        )}
       </section>
+
+      {openCount < SUGGEST_BELOW && (suggestions.data?.length ?? 0) > 0 && (
+        <section className="section">
+          <h2 className="section-title">Vorschläge</h2>
+          <ul className="list">
+            {suggestions.data?.map(({ todo, reason }) => (
+              <li key={todo.id}>
+                <TodoRow todo={todo} members={members.data} onOpen={openTodo} hint={reason} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <TodoSheet
+        open={sheet.open}
+        todo={sheet.todo}
+        defaultDate={todayIso}
+        onClose={() => setSheet({ open: false, todo: null })}
+      />
     </main>
   );
 }

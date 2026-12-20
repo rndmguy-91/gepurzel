@@ -1,11 +1,11 @@
-import { BookOpenIcon, ShoppingCartIcon } from '@phosphor-icons/react';
+import { BookOpenIcon } from '@phosphor-icons/react';
 import { NavLink, Outlet } from 'react-router';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 
 const SECTIONS = [
-  { to: 'einkauf', label: 'Einkauf' },
   { to: 'rezepte', label: 'Rezepte' },
+  { to: 'einkauf', label: 'Einkauf' },
 ];
 
 /** Bereich „Essen“ mit Unterbereichen. Später kommt z. B. der Wochenessensplan dazu. */
@@ -26,14 +26,6 @@ export function FoodPage() {
       </nav>
       <Outlet />
     </main>
-  );
-}
-
-export function ShoppingPage() {
-  return (
-    <EmptyState icon={ShoppingCartIcon} title="Die Einkaufsliste ist leer">
-      Hier steht bald, was ihr einkaufen müsst, auch direkt aus Rezepten.
-    </EmptyState>
   );
 }
 

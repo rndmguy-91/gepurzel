@@ -136,4 +136,41 @@
   --color-event-shared-bg: var(--color-primary); /* gemeinsamer Termin */
   --color-event-shared-text: var(--color-on-primary);
   --color-now: var(--color-primary); /* Linie für die aktuelle Uhrzeit */
+
+  /* ---------- KI-Leiste ---------- */
+  --size-ai-bar: 60px; /* Höhe der KI-Leiste über den Tabs */
+  --size-fab: 40px; /* runder Aktionsknopf (Plus oben rechts) */
+
+  /* ---------- Markierungsfarben (Erinnerungen, z. B. Mülltonnen) ---------- */
+  /* Bewusst Ausnahme vom Schwarz-Weiß: die Farbe trägt hier Information. */
+  --color-tag-yellow-bg: #f5d33f;
+  --color-tag-yellow-fg: var(--gray-900);
+  --color-tag-green-bg: #3f8f4a;
+  --color-tag-green-fg: var(--white);
+  --color-tag-brown-bg: #7a4b2a;
+  --color-tag-brown-fg: var(--white);
+  --color-tag-blue-bg: #2f6fd0;
+  --color-tag-blue-fg: var(--white);
+  --color-tag-black-bg: var(--gray-900);
+  --color-tag-black-fg: var(--white);
+  --color-tag-red-bg: #c8362e;
+  --color-tag-red-fg: var(--white);
+  --color-tag-none-bg: var(--color-secondary);
+  --color-tag-none-fg: var(--color-on-secondary);
+
+  /* ---------- Einkaufskategorien (angelehnt an übliche Supermarkt-Farbcodes) ---------- */
+  --color-category-produce: #b7e1a1; /* Obst & Gemüse: grün */
+  --color-category-bakery: #e8c39e; /* Backwaren: braun */
+  --color-category-dairy: #cfe3f7; /* Milchprodukte: hellblau */
+  --color-category-meat: #f4b3ae; /* Fleisch & Fisch: rot */
+  --color-category-pantry: #f6dc8a; /* Nudeln & Vorrat: gelb */
+  --color-category-spices: #f5c08a; /* Gewürze & Saucen: orange */
+  --color-category-frozen: #bfe8ec; /* Tiefkühl: türkis */
+  --color-category-drinks: #a9c8f0; /* Getränke: blau */
+  --color-category-sweets: #f2bfd9; /* Süßes: rosa */
+  --color-category-household: #d6c8f0; /* Haushalt: lila */
+  --color-category-drugstore: #e6c6ef; /* Drogerie: violett */
+  --color-category-other: var(--gray-200);
+  --color-category-fg: var(--gray-900);
+  --size-shopping-tile: 104px;
 }
