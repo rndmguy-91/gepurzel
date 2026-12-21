@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AuthStatus, LoginInput, Me, SetupInput } from '@gepurzel/shared';
+import type {
+  AuthStatus,
+  CreateHouseholdInput,
+  LoginInput,
+  Me,
+  SetupInput,
+  SwitchHouseholdInput,
+} from '@gepurzel/shared';
 import { api, ApiError } from './api';
 
 export function useAuthStatus() {
@@ -46,3 +53,27 @@ export function useLogout() {
     },
   });
 }
+
+/** Gerätespeicher, der sich auf Daten eines Haushalts bezieht (Liste, Markt, letzte Unterseite) */
+const HOUSEHOLD_STORAGE_KEYS = ['gepurzel.essen', 'gepurzel.einkaufsliste', 'gepurzel.markt'];
+
+/**
+ * Nach einem Haushaltswechsel: alle Daten des bisherigen Haushalts verwerfen und die
+ * Person neu laden. Danach lädt jede Seite die Daten des neuen Haushalts.
+ */
+function useHouseholdChange<T>(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: T) => api(path, { method: 'POST', body: input }),
+    onSuccess: async () => {
+      for (const key of HOUSEHOLD_STORAGE_KEYS) localStorage.removeItem(key);
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth' });
+      await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+    },
+  });
+}
+
+export const useSwitchHousehold = () =>
+  useHouseholdChange<SwitchHouseholdInput>('/household/switch');
+
+export const useCreateHousehold = () => useHouseholdChange<CreateHouseholdInput>('/household/new');

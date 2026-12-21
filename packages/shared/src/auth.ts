@@ -44,14 +44,21 @@ export const userSchema = z.object({
 });
 export type User = z.infer<typeof userSchema>;
 
+export const householdRefSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** eigene Rolle in diesem Haushalt */
+  role: roleSchema,
+});
+export type HouseholdRef = z.infer<typeof householdRefSchema>;
+
 /** Antwort von GET /api/auth/me */
 export const meSchema = z.object({
   user: userSchema,
-  household: z.object({
-    id: z.string(),
-    name: z.string(),
-    role: roleSchema,
-  }),
+  /** gerade gewählter Haushalt; alle Daten der App beziehen sich auf ihn */
+  household: householdRefSchema,
+  /** alle Haushalte, zu denen die Person gehört (zum Wechseln in den Einstellungen) */
+  households: z.array(householdRefSchema),
 });
 export type Me = z.infer<typeof meSchema>;
 

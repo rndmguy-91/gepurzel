@@ -1,9 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { SignOutIcon, UserCircleIcon, UserPlusIcon } from '@phosphor-icons/react';
+import {
+  CheckIcon,
+  HouseIcon,
+  PlusIcon,
+  SignOutIcon,
+  UserCircleIcon,
+  UserPlusIcon,
+} from '@phosphor-icons/react';
 import { createMemberSchema, type Me, type Member } from '@gepurzel/shared';
 import { api } from '../api';
-import { useLogout } from '../auth';
+import { useCreateHousehold, useLogout, useSwitchHousehold } from '../auth';
 import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
 import { PageHeader } from '../components/PageHeader';
@@ -35,8 +42,10 @@ export function SettingsPage({ me }: { me: Me }) {
         </ul>
       </section>
 
+      <HouseholdsSection me={me} />
+
       <section className="section">
-        <h2 className="section-title">Haushalt · {me.household.name}</h2>
+        <h2 className="section-title">Mitglieder · {me.household.name}</h2>
         <ul className="list">
           {members.data?.map((m) => (
             <li key={m.id}>
@@ -108,12 +117,14 @@ function AddMemberForm() {
       <Field label="Name" name="displayName" required />
       <Field label="E-Mail" name="email" type="email" required />
       <Field
-        label="Startpasswort (mind. 10 Zeichen)"
+        label="Startpasswort (nur für neue Konten, mind. 10 Zeichen)"
         name="password"
         type="password"
         autoComplete="new-password"
-        required
       />
+      <p className="form-hint">
+        Hat die Person schon ein Konto (z. B. aus einem anderen Haushalt), reicht die E-Mail.
+      </p>
       <FormError error={validationError ?? create.error} />
       <button className="button block" type="submit" disabled={create.isPending}>
         Hinzufügen
@@ -122,5 +133,91 @@ function AddMemberForm() {
         Abbrechen
       </button>
     </form>
+  );
+}
+
+/**
+ * Haushalte der Person: Antippen wechselt bewusst in einen anderen Haushalt (für diese
+ * Sitzung). Alle Bereiche zeigen danach dessen Daten. Darunter: neuen Haushalt anlegen.
+ */
+function HouseholdsSection({ me }: { me: Me }) {
+  const switchHousehold = useSwitchHousehold();
+  const createHousehold = useCreateHousehold();
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+
+  function onCreate(event: FormEvent) {
+    event.preventDefault();
+    createHousehold.mutate(
+      { name },
+      {
+        onSuccess: () => {
+          setName('');
+          setCreating(false);
+        },
+      },
+    );
+  }
+
+  return (
+    <section className="section">
+      <h2 className="section-title">Haushalte</h2>
+      <ul className="list">
+        {me.households.map((household) => {
+          const active = household.id === me.household.id;
+          return (
+            <li key={household.id}>
+              <button
+                type="button"
+                className="list-row household-row"
+                aria-current={active ? 'true' : undefined}
+                disabled={active || switchHousehold.isPending}
+                onClick={() => switchHousehold.mutate({ householdId: household.id })}
+              >
+                <HouseIcon className="icon-md" weight={active ? 'fill' : 'regular'} aria-hidden />
+                <span className="list-row-text">
+                  {household.name}
+                  <small>{active ? 'Aktiv' : 'Antippen zum Wechseln'}</small>
+                </span>
+                {household.role === 'OWNER' && <span className="tag">Verwaltung</span>}
+                {active && <CheckIcon className="icon-sm" aria-hidden />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <FormError error={switchHousehold.error} />
+      {creating ? (
+        <form className="card" onSubmit={onCreate}>
+          <h3>Neuer Haushalt</h3>
+          <Field
+            label="Name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="z. B. Ferienhaus"
+            required
+            maxLength={80}
+            autoFocus
+          />
+          <p className="form-hint">Du verwaltest ihn und wechselst direkt hinein.</p>
+          <FormError error={createHousehold.error} />
+          <button className="button block" type="submit" disabled={createHousehold.isPending}>
+            Anlegen
+          </button>
+          <button
+            className="button secondary block"
+            type="button"
+            onClick={() => setCreating(false)}
+          >
+            Abbrechen
+          </button>
+        </form>
+      ) : (
+        <button className="button secondary block" onClick={() => setCreating(true)}>
+          <PlusIcon className="icon-sm" weight="bold" aria-hidden />
+          Neuer Haushalt
+        </button>
+      )}
+    </section>
   );
 }

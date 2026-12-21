@@ -1,11 +1,14 @@
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
-import type { Role } from '@gepurzel/shared';
+import type { HouseholdRef, Role } from '@gepurzel/shared';
 
 export interface AuthContext {
   sessionId: string;
   user: { id: string; email: string; displayName: string };
+  /** gerade gewählter Haushalt der Sitzung: alle Daten beziehen sich auf ihn */
   household: { id: string; name: string; role: Role };
+  /** alle Haushalte der Person */
+  households: HouseholdRef[];
 }
 
 export interface AuthenticatedRequest extends Request {

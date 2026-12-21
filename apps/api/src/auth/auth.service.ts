@@ -76,7 +76,11 @@ export class AuthService {
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
       include: {
-        user: { include: { memberships: { include: { household: true }, take: 1 } } },
+        user: {
+          include: {
+            memberships: { include: { household: true }, orderBy: { createdAt: 'asc' } },
+          },
+        },
       },
     });
     const now = Date.now();
@@ -85,7 +89,11 @@ export class AuthService {
       await this.prisma.session.deleteMany({ where: { id: sessionId } });
       return null;
     }
-    const membership = session.user.memberships[0];
+    // Gewählter Haushalt der Sitzung, sonst (oder wenn die Person dort nicht mehr Mitglied ist)
+    // der erste Haushalt der Person
+    const memberships = session.user.memberships;
+    const membership =
+      memberships.find((m) => m.householdId === session.householdId) ?? memberships[0];
     if (!membership) return null;
 
     if (now - session.lastUsedAt.getTime() > DAY_MS) {
@@ -107,11 +115,16 @@ export class AuthService {
         name: membership.household.name,
         role: membership.role,
       },
+      households: memberships.map((m) => ({
+        id: m.household.id,
+        name: m.household.name,
+        role: m.role,
+      })),
     };
   }
 
   toMe(auth: AuthContext): Me {
-    return { user: auth.user, household: auth.household };
+    return { user: auth.user, household: auth.household, households: auth.households };
   }
 
   private async createSession(userId: string): Promise<string> {

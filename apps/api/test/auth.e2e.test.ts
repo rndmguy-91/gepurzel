@@ -399,6 +399,76 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
     ).toBe(204);
   });
 
+  it('unterstützt mehrere Haushalte pro Person, getrennt pro Sitzung', async () => {
+    // Zweite Sitzung von Alex: Wechsel dort ändert die erste Sitzung nicht
+    const login = await fetch(
+      `${BASE}/auth/login`,
+      json('POST', { email: 'alex@example.test', password: 'ein-langes-passwort' }),
+    );
+    const second = sessionCookie(login);
+    const me = async (cookie: string) =>
+      (await (await fetch(`${BASE}/auth/me`, { headers: { cookie } })).json()) as {
+        household: { id: string; name: string; role: string };
+        households: { id: string; name: string }[];
+      };
+    const home = (await me(ownerCookie)).household;
+
+    expect(
+      (await fetch(`${BASE}/household/new`, json('POST', { name: 'Ferienhaus' }, second))).status,
+    ).toBe(204);
+    const afterCreate = await me(second);
+    expect(afterCreate.household).toMatchObject({ name: 'Ferienhaus', role: 'OWNER' });
+    expect(afterCreate.households.map((h) => h.name)).toEqual(['Bärenhöhle', 'Ferienhaus']);
+    expect((await me(ownerCookie)).household.name).toBe('Bärenhöhle');
+
+    // Daten sind pro Haushalt getrennt: der neue Haushalt hat eine eigene, leere Startliste
+    const lists = (await (
+      await fetch(`${BASE}/shopping/lists`, { headers: { cookie: second } })
+    ).json()) as { id: string; openCount: number }[];
+    expect(lists).toEqual([expect.objectContaining({ openCount: 0 })]);
+    expect(lists[0]!.id).not.toBe(await listId());
+
+    // Vorhandenes Konto per E-Mail hinzufügen (ohne Passwort), doppelt geht nicht
+    const added = await fetch(
+      `${BASE}/household/members`,
+      json('POST', { displayName: 'egal', email: 'sam@example.test' }, second),
+    );
+    expect(added.status).toBe(201);
+    expect(await added.json()).toMatchObject({ displayName: 'Sam' });
+    expect(
+      (
+        await fetch(
+          `${BASE}/household/members`,
+          json('POST', { displayName: 'Sam', email: 'sam@example.test' }, second),
+        )
+      ).status,
+    ).toBe(409);
+    // Neues Konto braucht ein Startpasswort
+    expect(
+      (
+        await fetch(
+          `${BASE}/household/members`,
+          json('POST', { displayName: 'Neu', email: 'neu@example.test' }, second),
+        )
+      ).status,
+    ).toBe(400);
+
+    // Zurückwechseln; fremde Haushalte sind tabu
+    expect(
+      (await fetch(`${BASE}/household/switch`, json('POST', { householdId: home.id }, second)))
+        .status,
+    ).toBe(204);
+    expect((await me(second)).household.name).toBe('Bärenhöhle');
+    expect(
+      (
+        await fetch(
+          `${BASE}/household/switch`,
+          json('POST', { householdId: '00000000-0000-4000-8000-000000000000' }, second),
+        )
+      ).status,
+    ).toBe(403);
+  });
+
   it('zeigt Google Kalender ohne Zugangsdaten als nicht eingerichtet', async () => {
     const res = await fetch(`${BASE}/integrations/google`, { headers: { cookie: ownerCookie } });
     expect(await res.json()).toMatchObject({ configured: false, connected: false });

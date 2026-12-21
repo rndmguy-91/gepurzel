@@ -44,6 +44,7 @@ model Household {
   articles    ShoppingArticle[]
   stores      ShoppingStore[]
   lists       ShoppingList[]
+  sessions    Session[]
 
   @@map("households")
 }
@@ -63,12 +64,15 @@ model Membership {
 
 /// Anmeldesitzung. Gespeichert wird nur der SHA-256-Hash des Tokens, nie das Token selbst.
 model Session {
-  id         String   @id
-  userId     String   @db.Uuid
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  lastUsedAt DateTime @default(now())
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String     @id
+  userId      String     @db.Uuid
+  /// Gerade gewählter Haushalt dieser Sitzung (leer = erster Haushalt der Person)
+  householdId String?    @db.Uuid
+  expiresAt   DateTime
+  createdAt   DateTime   @default(now())
+  lastUsedAt  DateTime   @default(now())
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household   Household? @relation(fields: [householdId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([expiresAt])

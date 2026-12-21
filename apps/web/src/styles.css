@@ -2379,3 +2379,27 @@ html.keyboard-open .composer {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-regular);
 }
+
+/* ---------- Einstellungen: Haushalte ---------- */
+.household-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+.household-row:not(:disabled):active {
+  background: var(--color-surface-pressed);
+}
+
+/* der aktive Haushalt ist nicht antippbar, soll aber nicht ausgegraut wirken */
+.household-row:disabled {
+  color: inherit;
+  opacity: 1;
+}
+
+.form-hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
