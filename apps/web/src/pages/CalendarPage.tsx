@@ -1,200 +1,316 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react';
+import { CalendarBlankIcon, UsersIcon } from '@phosphor-icons/react';
 import type { CalendarEventDto, Me } from '@gepurzel/shared';
 import { DayView, type CalendarColumn } from '../calendar/DayView';
 import { EventSheet } from '../calendar/EventSheet';
-import { toCalendarEvents } from '../calendar/events';
-import { MonthView, WeekView, YearView } from '../calendar/Overviews';
+import { eventsByDay, toCalendarEvents } from '../calendar/events';
+import { InfiniteScroller } from '../calendar/InfiniteScroller';
+import { MonthSection, WeekdayHeader, WeekView, YearSection } from '../calendar/Overviews';
 import { AddButton } from '../components/AddButton';
-import { PageHeader } from '../components/PageHeader';
+import { Menu } from '../components/Menu';
 import { useEvents, useMembers } from '../data/hooks';
 import {
   addDays,
   addMonths,
-  formatLongDay,
   formatMonth,
   formatShortDate,
   fromIsoDate,
-  monthGrid,
+  isSameMonth,
   startOfDay,
+  startOfMonth,
   startOfWeek,
   toIsoDate,
 } from '../lib/dates';
+import { usePinch, useSwipe } from '../lib/gestures';
+import { withTransition, type TransitionKind } from '../lib/viewTransition';
 
-const VIEWS = [
-  { id: 'geteilt', label: 'Geteilt' },
-  { id: 'tag', label: 'Tag' },
-  { id: 'woche', label: 'Woche' },
-  { id: 'monat', label: 'Monat' },
-  { id: 'jahr', label: 'Jahr' },
-] as const;
-type View = (typeof VIEWS)[number]['id'];
+type Mode = 'geteilt' | 'kalender';
+/** Zoomstufen der normalen Kalenderansicht, von grob nach fein */
+const ZOOMS = ['jahr', 'monat', 'woche', 'tag'] as const;
+type Zoom = (typeof ZOOMS)[number];
 
-/** Zeitraum, für den Termine geladen werden. */
-function range(view: View, day: Date): [Date, Date] {
-  switch (view) {
-    case 'woche': {
-      const start = startOfWeek(day);
-      return [start, addDays(start, 7)];
-    }
-    case 'monat': {
-      const grid = monthGrid(day);
-      return [grid[0]!, addDays(grid.at(-1)!, 1)];
-    }
-    case 'jahr':
-      return [new Date(day.getFullYear(), 0, 1), new Date(day.getFullYear() + 1, 0, 1)];
-    default:
-      return [startOfDay(day), addDays(startOfDay(day), 1)];
-  }
+const MODES = [
+  { value: 'geteilt' as const, label: 'Geteilt (pro Person)', icon: UsersIcon },
+  { value: 'kalender' as const, label: 'Kalender', icon: CalendarBlankIcon },
+];
+
+const formatDayTitle = new Intl.DateTimeFormat('de-DE', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
+
+function weekTitle(day: Date): string {
+  const start = startOfWeek(day);
+  const end = addDays(start, 6);
+  return start.getMonth() === end.getMonth()
+    ? `${start.getDate()}.–${formatShortDate.format(end)}`
+    : `${formatShortDate.format(start)} – ${formatShortDate.format(end)}`;
 }
 
-function step(view: View, day: Date, direction: 1 | -1): Date {
-  switch (view) {
-    case 'woche':
-      return addDays(day, 7 * direction);
-    case 'monat':
-      return addMonths(day, direction);
-    case 'jahr':
-      return new Date(day.getFullYear() + direction, 0, 1);
-    default:
-      return addDays(day, direction);
-  }
+/** Höhe der festen Kopfzeile, für Sprungziele beim Scrollen */
+function headerOffset(): number {
+  // Kopfzeile plus (im Monat) die feste Wochentagszeile
+  return Math.max(
+    0,
+    ...[...document.querySelectorAll('.calendar-header, .weekday-header')].map(
+      (el) => el.getBoundingClientRect().bottom,
+    ),
+  );
 }
 
-function title(view: View, day: Date): string {
-  switch (view) {
-    case 'woche': {
-      const start = startOfWeek(day);
-      return `${formatShortDate.format(start)} – ${formatShortDate.format(addDays(start, 6))}`;
-    }
-    case 'monat':
-      return formatMonth.format(day);
-    case 'jahr':
-      return String(day.getFullYear());
-    default:
-      return 'Kalender';
-  }
+const parseZoom = (value: string | null): Zoom => ZOOMS.find((z) => z === value) ?? 'monat';
+
+interface CalendarState {
+  mode: Mode;
+  zoom: Zoom;
+  day: Date;
+}
+
+function stateFromParams(params: URLSearchParams): CalendarState {
+  const dayParam = params.get('datum');
+  return {
+    mode: params.get('modus') === 'kalender' ? 'kalender' : 'geteilt',
+    zoom: parseZoom(params.get('zoom')),
+    day:
+      dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam)
+        ? fromIsoDate(dayParam)
+        : startOfDay(new Date()),
+  };
 }
 
 export function CalendarPage({ me }: { me: Me }) {
   const [params, setParams] = useSearchParams();
-  const view = VIEWS.find((v) => v.id === params.get('ansicht'))?.id ?? 'geteilt';
-  const dayParam = params.get('datum');
-  const day =
-    dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam)
-      ? fromIsoDate(dayParam)
-      : startOfDay(new Date());
+  // Eigener Zustand statt direkt der URL: nur so lässt sich der Wechsel synchron rendern
+  // und damit animieren. Die URL wird nachgeführt (Link teilen, Neuladen).
+  const [state, setState] = useState(() => stateFromParams(params));
+  const { mode, zoom, day } = state;
+  useEffect(() => {
+    setParams(
+      { modus: mode, zoom, datum: toIsoDate(day) },
+      { replace: true, preventScrollReset: true },
+    );
+  }, [mode, zoom, day, setParams]);
 
-  const [from, to] = range(view, day);
+  const level: Zoom | 'geteilt' = mode === 'geteilt' ? 'geteilt' : zoom;
+  const scrolling = level === 'monat' || level === 'jahr';
+
+  // Beim Scrollen: was gerade oben steht (Überschrift) und welcher Bereich geladen ist
+  const [visible, setVisible] = useState(day);
+  // Erhöht sich beim Tippen auf die Überschrift: springt auch innerhalb desselben Monats zurück
+  const [jump, setJump] = useState(0);
+  const [loaded, setLoaded] = useState<[Date, Date]>([day, day]);
+
+  const [from, to] = useMemo((): [Date, Date] => {
+    switch (level) {
+      case 'woche':
+        return [startOfWeek(day), addDays(startOfWeek(day), 7)];
+      case 'monat':
+        return [startOfWeek(startOfMonth(loaded[0])), addDays(addMonths(loaded[1], 1), 7)];
+      case 'jahr':
+        return [
+          new Date(loaded[0].getFullYear(), 0, 1),
+          new Date(loaded[1].getFullYear() + 1, 0, 1),
+        ];
+      default:
+        return [startOfDay(day), addDays(startOfDay(day), 1)];
+    }
+  }, [level, day, loaded]);
+
   const events = useEvents(from, to);
   const members = useMembers();
-  const calendarEvents = toCalendarEvents(events.data);
+  const calendarEvents = useMemo(() => toCalendarEvents(events.data), [events.data]);
+  const byDay = useMemo(() => eventsByDay(calendarEvents), [calendarEvents]);
   const [sheet, setSheet] = useState<{ open: boolean; event: CalendarEventDto | null }>({
     open: false,
     event: null,
   });
 
-  function navigate(nextView: View, nextDay: Date) {
-    setParams({ ansicht: nextView, datum: toIsoDate(nextDay) }, { replace: nextView === view });
-  }
+  const go = useCallback(
+    (
+      next: Partial<CalendarState>,
+      kind: TransitionKind = 'fade',
+      origin?: { x: number; y: number },
+    ) => {
+      withTransition(
+        kind,
+        () => {
+          const nextDay = next.day ?? day;
+          setVisible(nextDay);
+          setState({ mode: next.mode ?? mode, zoom: next.zoom ?? zoom, day: nextDay });
+        },
+        origin,
+      );
+    },
+    [day, mode, zoom],
+  );
+
+  // ---------- Gesten ----------
+  const body = useRef<HTMLDivElement>(null);
+  // Letzter Berührungspunkt: Antippen eines Tages zoomt von dort aus hinein
+  const lastPointer = useRef<{ x: number; y: number } | undefined>(undefined);
+  const dateAt = (at: { x: number; y: number }): Date | null => {
+    const el = document
+      .elementFromPoint(at.x, at.y)
+      ?.closest<HTMLElement>('[data-date],[data-month]');
+    const value = el?.dataset['date'] ?? el?.dataset['month'];
+    return value ? fromIsoDate(value) : null;
+  };
+
+  usePinch(body, {
+    onZoomIn: (at) => {
+      const target = dateAt(at);
+      if (level === 'jahr') {
+        go({ zoom: 'monat', day: target ?? startOfMonth(visible) }, 'zoom-in', at);
+      } else if (level === 'monat') {
+        const fallback = isSameMonth(visible, new Date()) ? new Date() : startOfMonth(visible);
+        go({ zoom: 'woche', day: target ?? fallback }, 'zoom-in', at);
+      } else if (level === 'woche') {
+        go({ zoom: 'tag', day: target ?? day }, 'zoom-in', at);
+      }
+    },
+    onZoomOut: (at) => {
+      if (level === 'geteilt') go({ mode: 'kalender', zoom: 'woche' }, 'zoom-out', at);
+      else if (level === 'tag') go({ zoom: 'woche' }, 'zoom-out', at);
+      else if (level === 'woche') go({ zoom: 'monat' }, 'zoom-out', at);
+      else if (level === 'monat') go({ zoom: 'jahr', day: startOfMonth(visible) }, 'zoom-out', at);
+    },
+  });
+
+  const swipeStep = level === 'woche' ? 7 : 1;
+  useSwipe(body, {
+    onLeft: () => {
+      if (!scrolling) go({ day: addDays(day, swipeStep) }, 'next');
+    },
+    onRight: () => {
+      if (!scrolling) go({ day: addDays(day, -swipeStep) }, 'prev');
+    },
+  });
+
+  // ---------- Darstellung ----------
+  const title =
+    level === 'jahr'
+      ? String(visible.getFullYear())
+      : level === 'monat'
+        ? formatMonth.format(visible)
+        : level === 'woche'
+          ? weekTitle(day)
+          : formatDayTitle.format(day);
 
   // Eigene Spalte zuerst, danach die anderen Personen des Haushalts
   const columns: CalendarColumn[] = [...(members.data ?? [])]
     .sort((a, b) => Number(b.id === me.user.id) - Number(a.id === me.user.id))
     .map((m) => ({ id: m.id, name: m.displayName }));
-
-  // Tagesansicht ohne Personen: alle Termine in einer Spalte
   const singleColumnEvents = calendarEvents.map((e) => ({ ...e, participantIds: ['alle'] }));
-
   const openEvent = (id: string) =>
     setSheet({ open: true, event: events.data?.find((e) => e.id === id) ?? null });
-  const isCurrent = toIsoDate(range(view, new Date())[0]) === toIsoDate(from);
-  const isDayView = view === 'geteilt' || view === 'tag';
+  const CurrentModeIcon = mode === 'geteilt' ? UsersIcon : CalendarBlankIcon;
+
+  /** Zu heute: im Kalender-Modus der Monat mit dem heutigen Tag, in der geteilten Ansicht der Tag */
+  const goToday = () => {
+    setJump((j) => j + 1);
+    const today = startOfDay(new Date());
+    go(mode === 'kalender' ? { zoom: 'monat', day: today } : { day: today });
+  };
 
   return (
     <main className="page calendar-page">
-      <PageHeader
-        title={title(view, day)}
-        subtitle={isDayView ? formatLongDay.format(day) : undefined}
-        action={
+      <header className="calendar-header">
+        <button
+          type="button"
+          className="calendar-title"
+          onClick={goToday}
+          title="Zu heute springen"
+        >
+          <h1>{title}</h1>
+        </button>
+        <div className="calendar-actions">
+          <Menu
+            label="Ansicht wählen"
+            triggerClassName="fab secondary"
+            trigger={<CurrentModeIcon className="icon-md" aria-hidden />}
+            items={MODES}
+            value={mode}
+            onSelect={(value) =>
+              go({ mode: value, zoom: value === 'kalender' ? 'monat' : zoom, day })
+            }
+          />
           <AddButton label="Neuer Termin" onClick={() => setSheet({ open: true, event: null })} />
-        }
-      />
-
-      <div className="calendar-controls">
-        <nav className="segmented compact" aria-label="Ansicht">
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              className={v.id === view ? 'segment active' : 'segment'}
-              aria-pressed={v.id === view}
-              onClick={() => navigate(v.id, day)}
-            >
-              {v.label}
-            </button>
-          ))}
-        </nav>
-        <div className="day-nav">
-          <button
-            className="button secondary icon-button"
-            onClick={() => navigate(view, step(view, day, -1))}
-            aria-label="Zurück"
-          >
-            <CaretLeftIcon className="icon-sm" aria-hidden />
-          </button>
-          <button
-            className="button secondary"
-            onClick={() => navigate(view, startOfDay(new Date()))}
-            disabled={isCurrent}
-          >
-            Heute
-          </button>
-          <button
-            className="button secondary icon-button"
-            onClick={() => navigate(view, step(view, day, 1))}
-            aria-label="Weiter"
-          >
-            <CaretRightIcon className="icon-sm" aria-hidden />
-          </button>
         </div>
+      </header>
+
+      <div
+        ref={body}
+        className="calendar-body"
+        onPointerDown={(e) => (lastPointer.current = { x: e.clientX, y: e.clientY })}
+      >
+        {level === 'geteilt' && columns.length > 0 && (
+          <DayView day={day} columns={columns} events={calendarEvents} onEventClick={openEvent} />
+        )}
+        {level === 'tag' && (
+          <DayView
+            day={day}
+            columns={[{ id: 'alle', name: 'Alle' }]}
+            events={singleColumnEvents}
+            onEventClick={openEvent}
+          />
+        )}
+        {level === 'woche' && (
+          <WeekView
+            day={day}
+            events={calendarEvents}
+            onSelectDay={(d) => go({ zoom: 'tag', day: d }, 'zoom-in', lastPointer.current)}
+          />
+        )}
+        {level === 'monat' && (
+          <>
+            <WeekdayHeader />
+            <InfiniteScroller
+              key={`monat-${toIsoDate(startOfMonth(day))}-${jump}`}
+              anchor={startOfMonth(day)}
+              step={(anchor, offset) => addMonths(anchor, offset)}
+              topOffset={headerOffset}
+              onVisibleChange={setVisible}
+              onRangeChange={(first, last) => setLoaded([first, last])}
+              render={(month) => (
+                <MonthSection
+                  month={month}
+                  byDay={byDay}
+                  onSelectDay={(d) => go({ zoom: 'tag', day: d }, 'zoom-in', lastPointer.current)}
+                />
+              )}
+            />
+          </>
+        )}
+        {level === 'jahr' && (
+          <InfiniteScroller
+            key={`jahr-${day.getFullYear()}-${jump}`}
+            anchor={new Date(day.getFullYear(), 0, 1)}
+            step={(anchor, offset) => new Date(anchor.getFullYear() + offset, 0, 1)}
+            topOffset={headerOffset}
+            onVisibleChange={setVisible}
+            onRangeChange={(first, last) => setLoaded([first, last])}
+            render={(year) => (
+              <YearSection
+                year={year.getFullYear()}
+                byDay={byDay}
+                onSelectMonth={(m) => go({ zoom: 'monat', day: m }, 'zoom-in', lastPointer.current)}
+              />
+            )}
+          />
+        )}
       </div>
 
-      {view === 'geteilt' && columns.length > 0 && (
-        <DayView day={day} columns={columns} events={calendarEvents} onEventClick={openEvent} />
-      )}
-      {view === 'tag' && (
-        <DayView
-          day={day}
-          columns={[{ id: 'alle', name: 'Alle' }]}
-          events={singleColumnEvents}
-          onEventClick={openEvent}
-        />
-      )}
-      {view === 'woche' && (
-        <WeekView day={day} events={calendarEvents} onSelectDay={(d) => navigate('geteilt', d)} />
-      )}
-      {view === 'monat' && (
-        <MonthView
-          month={day}
-          events={calendarEvents}
-          onSelectDay={(d) => navigate('geteilt', d)}
-        />
-      )}
-      {view === 'jahr' && (
-        <YearView
-          year={day.getFullYear()}
-          events={calendarEvents}
-          onSelectMonth={(m) => navigate('monat', m)}
-        />
-      )}
+      <button type="button" className="today-button" onClick={goToday}>
+        Heute
+      </button>
 
       <EventSheet
         open={sheet.open}
         me={me}
         event={sheet.event}
-        defaultDay={isDayView ? day : startOfDay(new Date())}
+        defaultDay={level === 'geteilt' || level === 'tag' ? day : startOfDay(new Date())}
         onClose={() => setSheet({ open: false, event: null })}
       />
     </main>

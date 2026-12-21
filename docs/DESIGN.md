@@ -45,42 +45,136 @@ Regel: In Komponenten nur semantische Tokens verwenden (`--color-*`, `--padding-
 - Mehrere Strichstärken. Die Tab-Leiste nutzt `regular` für inaktive und `fill` für den aktiven Tab.
 - Importiert werden die Namen mit `Icon`-Endung, z. B. `HouseIcon`. Die Namen ohne Endung sind veraltet.
 - Die Größe kommt aus CSS (`.icon-sm`, `.icon-md`, `.icon-lg` bzw. `--size-icon-*`), nicht aus der `size`-Prop.
+- Artikel im Einkauf bekommen ebenfalls Phosphor-Icons (rund 50 Lebensmittel und Drogerieartikel,
+  `apps/web/src/shopping/articleIcons.ts`). Ohne passendes Icon steht der Anfangsbuchstabe da.
+  Andere Bibliotheken mit mehr Lebensmitteln (Lucide, Tabler) haben einen anderen Strich und
+  werden bewusst nicht gemischt.
 
 ## Navigation
 
 Unten eine feste Tab-Leiste (`apps/web/src/components/TabBar.tsx`) mit fünf Bereichen:
 
-| Tab           | Route                              | Inhalt                                   |
-| ------------- | ---------------------------------- | ---------------------------------------- |
-| Home          | `/`                                | Tagesübersicht                           |
-| Kalender      | `/kalender`                        | Tagesansicht mit einer Spalte pro Person |
-| To-dos        | `/todos`                           | Aufgaben                                 |
-| Essen         | `/essen/einkauf`, `/essen/rezepte` | Einkauf und Rezepte, umschaltbar         |
-| Einstellungen | `/einstellungen`                   | Konto, Haushalt, Abmelden                |
+| Tab           | Route                                                                    | Inhalt                                      |
+| ------------- | ------------------------------------------------------------------------ | ------------------------------------------- |
+| Home          | `/`                                                                      | Tagesübersicht                              |
+| Kalender      | `/kalender`                                                              | Tagesansicht mit einer Spalte pro Person    |
+| To-dos        | `/todos`                                                                 | Aufgaben                                    |
+| Essen         | `/essen`, `/essen/rezepte`, `/essen/wochenplan`, `/essen/einkauf/:liste` | Startseite, Unterseiten über die Chip-Reihe |
+| Einstellungen | `/einstellungen`                                                         | Konto, Haushalt, Abmelden                   |
 
 Wunschliste und Freizeit kommen später als weitere Bereiche dazu.
 
-Über der Tab-Leiste liegt die **KI-Leiste** (`components/AiBar.tsx`): Plus für Bilder,
-Textfeld, Mikrofon für Spracheingabe (Web Speech API, braucht HTTPS). Sie fehlt nur in den
-Einstellungen. Neue Einträge legt man mit dem **runden schwarzen Plus** oben rechts an
-(To-dos, Kalender); Formulare öffnen sich als Bottom Sheet (`components/Sheet.tsx`).
+Die **KI-Leiste** (`components/AiBar.tsx`) gibt es nur auf Home: schmal und schwebend über
+der Tab-Leiste (bei offener Tastatur direkt über der Tastatur, `lib/useKeyboardInset.ts`), mit Plus für Bilder, Textfeld und Mikrofon (Web Speech API, braucht HTTPS).
+Neue Einträge legt man mit dem **runden schwarzen Plus** oben rechts an (To-dos, Kalender,
+Essen). Es ist überall derselbe Knopf (`.fab`), so hoch wie die Chips (`--size-fab` =
+`--size-chip`, 36px) mit dem Plus mittig. Bei Essen öffnet es ein Menü: neue Einkaufsliste
+(öffnet sie danach direkt), neues Rezept und Wochenplan (noch ausgegraut, „Kommt bald“);
+Formulare öffnen sich als Bottom Sheet (`components/Sheet.tsx`).
+
+### Unterseiten im Handy-Layout
+
+Tabs mit Unterbereichen (bisher Essen) nutzen **`components/PageToolbar.tsx`** als erste
+Zeile. Das ist der feste Baustein für jede weitere Seite dieser Art:
+
+- **Keine sichtbare Überschrift:** Der aktive Tab unten zeigt schon, wo man ist. Für
+  Screenreader bleibt eine unsichtbare `h1`.
+- **Links die Chip-Reihe** (`components/ChipNav.tsx`, wie in der Spotify-Bibliothek):
+  - Oberste Ebene: vorne das Icon des Bereichs, ohne Rahmen, gefüllt und so groß wie der
+    aktive Tab unten; danach alle Bereiche als Chips.
+  - Nach dem Antippen: statt des Icons ein Zurück-Chip, daneben der gewählte Bereich
+    (schwarz) und rechts dessen Unterbereiche (z. B. Essen › Einkauf › Party). Zurück geht
+    genau eine Ebene hoch.
+  - Die Reihe scrollt seitlich und blendet rechts weich aus, solange dort noch Chips
+    verborgen sind.
+- **Rechts ein fester Knopf** (`action`), meist das Plus mit Menü. Er scrollt nicht mit.
+- Der Tab öffnet die zuletzt genutzte Unterseite wieder.
+- Auf Tablet und Desktop werden daraus später Einträge in einer Seitenleiste.
+
+Seitenüberschriften beginnen `--padding-page-top` (24px) unter der Statusleiste: Installierte
+Web-Apps legen ab iOS 26 dort eine Unschärfe über den Inhalt, die sich aus der Web-App
+heraus nicht abschalten lässt.
+
+Ansichten derselben Daten (z. B. im Kalender) wechselt dagegen ein runder Button neben dem Plus.
 
 ## Home
 
 1. **Erinnerungen:** farbige Karten, waagerecht scrollbar (To-dos mit „Wichtige Erinnerung“).
 2. **Termine heute:** eine Spalte pro Person, gemeinsame Termine über beide; der jeweils
-   nächste Termin ist umrandet.
+   nächste Termin ist umrandet. Ohne Termine nur ein kurzer Hinweis in der Box.
 3. **To-dos heute**, darunter **Vorschläge**, wenn weniger als drei offen sind.
+
+## Essen: Startseite
+
+Ohne gewählten Bereich (`/essen`) zeigt Essen oben das **nächste Gericht** der Woche (bis es
+Rezepte und Wochenplan gibt, ein Hinweis mit Weg zum Wochenplan) und darunter eine
+**Vorschau der Einkaufsliste**: fünf Kacheln in der Reihenfolge des gewählten Markts, die
+sechste („…“, „n weitere“) öffnet die Liste. Gezeigt wird die zuletzt geöffnete Liste.
 
 ## Einkauf
 
-Eingabefeld mit Vorschlägen aus dem Katalog (`packages/shared/src/shopping.ts`). Nach der
-Auswahl erscheint darunter eine Mengenleiste mit passenden Mengen (z. B. „500 g“ bei
-Hackfleisch, „1 l“ bei Milch) und einem kleinen Feld für eigene Mengen. Artikel stehen als
-Kacheln in der Farbe ihrer Kategorie, mit Anfangsbuchstabe. Antippen hakt sie ab, unter
-„Zuletzt gekauft“ holt ein Tippen sie zurück.
+**Mehrere Einkaufslisten** (Tabelle `shopping_lists`, z. B. Wocheneinkauf, Drogerie, Party):
+`/essen/einkauf` zeigt zuerst alle Listen mit der Zahl offener Artikel. Antippen öffnet eine
+Liste (`/essen/einkauf/:liste`), der Stift benennt sie um oder löscht sie, „Neue
+Einkaufsliste“ legt eine an. Die Listen stehen auch als Chips unter „Einkauf“ (Essen ›
+Einkauf › Party). Die letzte Liste
+lässt sich nicht löschen; ein neuer Haushalt startet mit „Einkaufsliste“.
 
-## Kalender-Tagesansicht
+In einer Liste:
+
+Schnell wie in Bring: tippen, Enter, weitertippen. Die Eingabe liegt fest unten im Stil der
+KI-Leiste; Vorschläge und Mengen erscheinen darüber. Die Tastatur bleibt offen, auch beim
+Antippen von Vorschlägen und Mengen. Enter bei einem halben Wort („Gurk“) nimmt den ersten
+Vorschlag.
+
+- Mengen direkt mitschreiben: „2 kg Kartoffeln“, „Milch 2 l“, „3x Joghurt“
+  (`parseShoppingInput` in `packages/shared/src/shopping.ts`).
+- Vorschläge aus dem Katalog antippen fügt sofort hinzu.
+- Danach bietet eine Mengenleiste passende Mengen für den gerade hinzugefügten Artikel an
+  (z. B. „500 g“ bei Hackfleisch) plus ein kleines Feld für eigene Mengen. Wer sie ignoriert
+  und weitertippt, behält den Artikel ohne Menge. Artikel stehen als
+  Kacheln in der Farbe ihrer Kategorie, mit Icon oder Anfangsbuchstabe. Antippen hakt sie ab,
+  unter „Zuletzt gekauft“ holt ein Tippen sie zurück.
+- **Eigene Artikel:** Jeder eingetragene Artikel landet in der Tabelle `shopping_articles` des
+  Haushalts, auch Begriffe, die der Katalog nicht kennt. Sie erscheinen danach als Vorschläge,
+  meistgenutzte zuerst. Bei einem unbekannten Artikel fragt das Feld über der Eingabe einmal
+  nach der Kategorie; die Wahl gilt auch für künftige Einträge.
+- **Leiste der Liste:** Oben in jeder Einkaufsliste wechselt links ein Umschalter zwischen
+  **Kacheln** und **Liste** (Zeilen mit Icon, Name, Menge; die Wahl merkt sich das Gerät),
+  rechts wählt man den **Markt** (Tabelle `shopping_stores`). Die Artikel stehen in dessen
+  Laufreihenfolge der Kategorien. Der Stift hinter einem Markt öffnet seine Bearbeitung
+  (Name, Reihenfolge per Ziehen am Griff oder mit den Pfeilen), „Neuer Markt“ legt einen an.
+  Ein Haushalt startet mit „Standard“ (übliche Reihenfolge: Obst & Gemüse zuerst, Tiefkühl
+  zuletzt), „REWE Andernach“ und „HIT Andernach“. Die Auswahl merkt sich jedes Gerät.
+
+## Kalender
+
+Zwei Modi, umschaltbar über den runden Button neben dem Plus:
+
+- **Geteilt (pro Person):** Tagesansicht mit einer Spalte pro Person.
+- **Kalender:** wie im Apple-Kalender mit den Zoomstufen Jahr → Monat → Woche → Tag.
+
+Bedienung:
+
+- **Pinch** (zwei Finger) wechselt die Zoomstufe; hineinzoomen öffnet den Tag bzw. Monat
+  unter den Fingern. Am Rechner: Strg + Mausrad oder Trackpad-Pinch.
+- **Monat und Jahr scrollen endlos** senkrecht; die Überschrift zeigt immer den Monat bzw.
+  das Jahr, das gerade oben steht.
+- **Wischen** nach links/rechts blättert in Tag und Woche weiter.
+- **„Heute“** unten links (und Antippen der Überschrift) springt zurück: im Kalender-Modus
+  in den Monat mit dem heutigen Tag, in der geteilten Ansicht auf heute.
+- Zoomen und Blättern sind **animiert** (View Transitions, ab iOS 18): hineinzoomen vergrößert
+  vom Punkt unter den Fingern aus, Wischen gleitet seitlich. Ohne Unterstützung oder bei
+  „Bewegung reduzieren“ wechselt die Ansicht sofort.
+- Der Browser-Zoom ist auf der Kalenderseite abgeschaltet, damit ein Pinch nie die Seite
+  vergrößert. Die Sperre sitzt auch direkt am berührten Element: Wechselt die Ansicht mitten
+  in der Geste, landen Safaris weitere Touch-Events sonst bei einem entfernten Element und die
+  Seite würde doch vergrößert. Bleibt trotzdem ein Zoom übrig, setzt die App ihn nach der
+  Geste zurück.
+- Überschrift, Ansichts-Button und Plus bleiben oben immer sichtbar.
+- Modus, Zoomstufe und Datum stehen in der URL (`/kalender?modus=kalender&zoom=monat&datum=…`).
+
+Tagesansicht:
 
 - Zeitachse 0–24 Uhr, die Seite scrollt senkrecht. Beim Öffnen springt sie zur aktuellen Uhrzeit.
 - Eine Spalte pro Person, die eigene zuerst.
@@ -88,7 +182,5 @@ Kacheln in der Farbe ihrer Kategorie, mit Anfangsbuchstabe. Antippen hakt sie ab
 - **Gemeinsame Termine:** schwarzer Block, der sich über die Spalten aller Beteiligten erstreckt.
 - Eine Linie zeigt die aktuelle Uhrzeit.
 - Die Positionen berechnet `apps/web/src/calendar/layout.ts`, mit Tests.
-- Weitere Ansichten wie im Apple-Kalender: Tag (alle in einer Spalte), Woche und Monat mit
-  bis zu drei Einträgen pro Tag, Jahr mit zwölf Mini-Monaten. Ansicht und Datum stehen in der
-  URL (`/kalender?ansicht=monat&datum=2026-12-20`).
+- Woche und Monat zeigen bis zu drei Einträge pro Tag, das Jahr zwölf Mini-Monate.
 - Noch offen: Termine, die sich in einer Spalte überschneiden, liegen übereinander.

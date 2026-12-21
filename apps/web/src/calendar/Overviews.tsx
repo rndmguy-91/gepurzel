@@ -1,6 +1,7 @@
 import {
   addDays,
   formatMonthShort,
+  startOfMonth,
   isSameDay,
   isSameMonth,
   monthGrid,
@@ -57,6 +58,7 @@ export function WeekView({
           key={d.toISOString()}
           type="button"
           className="week-day"
+          data-date={toIsoDate(d)}
           onClick={() => onSelectDay(d)}
           aria-label={d.toLocaleDateString('de-DE', {
             weekday: 'long',
@@ -75,83 +77,108 @@ export function WeekView({
   );
 }
 
-/** Monat: Raster mit bis zu drei Einträgen pro Tag. */
-export function MonthView({
+/** Ein Monat im endlosen Monatsscrollen: Titel und Tage mit bis zu drei Einträgen. */
+export function MonthSection({
   month,
-  events,
+  byDay,
   onSelectDay,
 }: {
   month: Date;
-  events: CalendarEvent[];
+  byDay: Map<string, CalendarEvent[]>;
   onSelectDay: (day: Date) => void;
 }) {
   const today = new Date();
-  const byDay = eventsByDay(events);
+  const first = startOfMonth(month);
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const leading = (first.getDay() + 6) % 7;
   return (
-    <div className="month-view">
-      {WEEKDAYS_SHORT.map((w) => (
-        <span key={w} className="weekday">
-          {w}
-        </span>
-      ))}
-      {monthGrid(month).map((d) => (
-        <button
-          key={d.toISOString()}
-          type="button"
-          className={isSameMonth(d, month) ? 'month-day' : 'month-day outside'}
-          onClick={() => onSelectDay(d)}
-          aria-label={d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}
-        >
-          <DayNumber day={d} today={today} />
-          <DayEntries events={byDay.get(toIsoDate(d)) ?? []} />
-        </button>
-      ))}
+    <div className="month-section">
+      {/* Monatsname über der Spalte des ersten Tages, wie im Apple-Kalender */}
+      <h2 className="month-section-title" style={{ paddingLeft: `calc(${leading} * 100% / 7)` }}>
+        {formatMonthShort.format(month)}
+      </h2>
+      <div className="month-view">
+        {Array.from({ length: leading }, (_, i) => (
+          <span key={`leer-${i}`} />
+        ))}
+        {Array.from({ length: daysInMonth }, (_, i) => {
+          const d = new Date(month.getFullYear(), month.getMonth(), i + 1);
+          return (
+            <button
+              key={i}
+              type="button"
+              className="month-day"
+              data-date={toIsoDate(d)}
+              onClick={() => onSelectDay(d)}
+              aria-label={d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}
+            >
+              <DayNumber day={d} today={today} />
+              <DayEntries events={byDay.get(toIsoDate(d)) ?? []} />
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-/** Jahr: zwölf kleine Monate, Punkte markieren Tage mit Terminen. */
-export function YearView({
+/** Ein Jahr im endlosen Jahresscrollen: zwölf kleine Monate, Punkte für Tage mit Terminen. */
+export function YearSection({
   year,
-  events,
+  byDay,
   onSelectMonth,
 }: {
   year: number;
-  events: CalendarEvent[];
+  byDay: Map<string, CalendarEvent[]>;
   onSelectMonth: (month: Date) => void;
 }) {
   const today = new Date();
-  const byDay = eventsByDay(events);
   return (
-    <div className="year-view">
-      {Array.from({ length: 12 }, (_, m) => new Date(year, m, 1)).map((month) => (
-        <button
-          key={month.getMonth()}
-          type="button"
-          className="year-month"
-          onClick={() => onSelectMonth(month)}
-        >
-          <span
-            className={isSameMonth(month, today) ? 'year-month-name current' : 'year-month-name'}
+    <div className="year-section">
+      <h2 className="year-section-title">{year}</h2>
+      <div className="year-view">
+        {Array.from({ length: 12 }, (_, m) => new Date(year, m, 1)).map((month) => (
+          <button
+            key={month.getMonth()}
+            type="button"
+            className="year-month"
+            data-month={toIsoDate(month)}
+            onClick={() => onSelectMonth(month)}
           >
-            {formatMonthShort.format(month)}
-          </span>
-          <span className="year-month-grid">
-            {monthGrid(month).map((d) => (
-              <span
-                key={d.toISOString()}
-                className={[
-                  'year-day',
-                  isSameMonth(d, month) ? '' : 'outside',
-                  isSameDay(d, today) ? 'today' : '',
-                  byDay.has(toIsoDate(d)) && isSameMonth(d, month) ? 'has-events' : '',
-                ].join(' ')}
-              >
-                {d.getDate()}
-              </span>
-            ))}
-          </span>
-        </button>
+            <span
+              className={isSameMonth(month, today) ? 'year-month-name current' : 'year-month-name'}
+            >
+              {formatMonthShort.format(month)}
+            </span>
+            <span className="year-month-grid">
+              {monthGrid(month).map((d) => (
+                <span
+                  key={d.toISOString()}
+                  className={[
+                    'year-day',
+                    isSameMonth(d, month) ? '' : 'outside',
+                    isSameDay(d, today) ? 'today' : '',
+                    byDay.has(toIsoDate(d)) && isSameMonth(d, month) ? 'has-events' : '',
+                  ].join(' ')}
+                >
+                  {d.getDate()}
+                </span>
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function WeekdayHeader() {
+  return (
+    <div className="weekday-header">
+      {WEEKDAYS_SHORT.map((w) => (
+        <span key={w} className="weekday">
+          {w}
+        </span>
       ))}
     </div>
   );

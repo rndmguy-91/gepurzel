@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AiChatInput,
   AiChatReply,
@@ -6,9 +6,14 @@ import type {
   CalendarEventInput,
   GoogleStatus,
   Member,
+  ShoppingArticleDto,
   ShoppingItemDto,
   ShoppingItemInput,
   ShoppingItemUpdate,
+  ShoppingListDto,
+  ShoppingListInput,
+  ShoppingStoreDto,
+  ShoppingStoreInput,
   TodoDto,
   TodoInput,
   TodoSuggestion,
@@ -33,6 +38,8 @@ export function useEvents(from: Date, to: Date) {
     queryKey: ['events', from.toISOString(), to.toISOString()],
     queryFn: () => api<CalendarEventDto[]>(`/events?${params.toString()}`),
     refetchInterval: 5 * 60_000,
+    // Beim Blättern und Nachladen die bisherigen Termine stehen lassen statt kurz leer zu zeigen
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -106,10 +113,41 @@ export function useDeleteTodo() {
 
 /* ---------- Einkauf ---------- */
 
-export const useShopping = () =>
+// Schlüssel: ['shopping', 'items', listId], ['shopping', 'lists'], ['shopping', 'articles'].
+// Ein invalidate auf ['shopping'] aktualisiert damit Artikel, Zähler der Listen und Vorschläge.
+
+export const useShoppingLists = () =>
   useQuery({
-    queryKey: ['shopping'],
-    queryFn: () => api<ShoppingItemDto[]>('/shopping'),
+    queryKey: ['shopping', 'lists'],
+    queryFn: () => api<ShoppingListDto[]>('/shopping/lists'),
+    refetchInterval: 30_000,
+  });
+
+export function useSaveShoppingList() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: ShoppingListInput }) =>
+      id
+        ? api<ShoppingListDto>(`/shopping/lists/${id}`, { method: 'PATCH', body: input })
+        : api<ShoppingListDto>('/shopping/lists', { method: 'POST', body: input }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['shopping', 'lists'] }),
+  });
+}
+
+export function useDeleteShoppingList() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/shopping/lists/${id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['shopping', 'lists'] }),
+  });
+}
+
+/** Artikel einer Liste (ohne listId: nichts laden) */
+export const useShopping = (listId: string | undefined) =>
+  useQuery({
+    queryKey: ['shopping', 'items', listId],
+    queryFn: () => api<ShoppingItemDto[]>(`/shopping?list=${listId}`),
+    enabled: Boolean(listId),
     refetchInterval: 30_000,
   });
 
@@ -118,6 +156,7 @@ export function useAddShoppingItem() {
   return useMutation({
     mutationFn: (input: ShoppingItemInput) =>
       api<ShoppingItemDto>('/shopping', { method: 'POST', body: input }),
+    // ['shopping'] umfasst auch ['shopping', 'articles']: neue eigene Artikel erscheinen sofort
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['shopping'] }),
   });
 }
@@ -128,13 +167,14 @@ export function useUpdateShoppingItem() {
     mutationFn: ({ id, input }: { id: string; input: ShoppingItemUpdate }) =>
       api<ShoppingItemDto>(`/shopping/${id}`, { method: 'PATCH', body: input }),
     onMutate: async ({ id, input }) => {
-      await queryClient.cancelQueries({ queryKey: ['shopping'] });
-      queryClient.setQueryData<ShoppingItemDto[]>(['shopping'], (items) =>
+      await queryClient.cancelQueries({ queryKey: ['shopping', 'items'] });
+      queryClient.setQueriesData<ShoppingItemDto[]>({ queryKey: ['shopping', 'items'] }, (items) =>
         items?.map((item) =>
           item.id === id
             ? {
                 ...item,
                 ...(input.quantity !== undefined ? { quantity: input.quantity ?? null } : {}),
+                ...(input.category ? { category: input.category } : {}),
                 ...(input.done !== undefined
                   ? { done: input.done, doneAt: input.done ? new Date().toISOString() : null }
                   : {}),
@@ -152,6 +192,40 @@ export function useDeleteShoppingItem() {
   return useMutation({
     mutationFn: (id: string) => api<void>(`/shopping/${id}`, { method: 'DELETE' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['shopping'] }),
+  });
+}
+
+/** Artikel, die der Haushalt schon genutzt hat (auch selbst eingetragene), für Vorschläge */
+export const useShoppingArticles = () =>
+  useQuery({
+    queryKey: ['shopping', 'articles'],
+    queryFn: () => api<ShoppingArticleDto[]>('/shopping/articles'),
+    staleTime: 60_000,
+  });
+
+export const useStores = () =>
+  useQuery({
+    queryKey: ['stores'],
+    queryFn: () => api<ShoppingStoreDto[]>('/shopping/stores'),
+    staleTime: 5 * 60_000,
+  });
+
+export function useSaveStore() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: ShoppingStoreInput }) =>
+      id
+        ? api<ShoppingStoreDto>(`/shopping/stores/${id}`, { method: 'PATCH', body: input })
+        : api<ShoppingStoreDto>('/shopping/stores', { method: 'POST', body: input }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stores'] }),
+  });
+}
+
+export function useDeleteStore() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/shopping/stores/${id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stores'] }),
   });
 }
 

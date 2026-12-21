@@ -265,25 +265,138 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
     ]);
   });
 
+  /** Erste Einkaufsliste des Haushalts (wird beim ersten Abruf angelegt) */
+  async function listId(): Promise<string> {
+    const lists = (await (
+      await fetch(`${BASE}/shopping/lists`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string }[];
+    return lists[0]!.id;
+  }
+
+  it('legt eine Startliste an und verwaltet weitere Einkaufslisten', async () => {
+    const start = (await (
+      await fetch(`${BASE}/shopping/lists`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string; name: string; openCount: number }[];
+    expect(start).toEqual([expect.objectContaining({ name: 'Einkaufsliste', openCount: 0 })]);
+
+    const party = (await (
+      await fetch(`${BASE}/shopping/lists`, json('POST', { name: 'Party' }, ownerCookie))
+    ).json()) as { id: string };
+    await fetch(`${BASE}/shopping`, json('POST', { listId: party.id, name: 'Chips' }, ownerCookie));
+
+    // Artikel gehören nur zu ihrer Liste
+    const partyItems = (await (
+      await fetch(`${BASE}/shopping?list=${party.id}`, { headers: { cookie: ownerCookie } })
+    ).json()) as { name: string }[];
+    expect(partyItems.map((i) => i.name)).toEqual(['Chips']);
+    const mainItems = (await (
+      await fetch(`${BASE}/shopping?list=${start[0]!.id}`, { headers: { cookie: ownerCookie } })
+    ).json()) as unknown[];
+    expect(mainItems).toEqual([]);
+
+    const renamed = await fetch(
+      `${BASE}/shopping/lists/${party.id}`,
+      json('PATCH', { name: 'Geburtstag' }, ownerCookie),
+    );
+    expect(await renamed.json()).toMatchObject({ name: 'Geburtstag', openCount: 1 });
+
+    expect(
+      (await fetch(`${BASE}/shopping/lists/${party.id}`, json('DELETE', {}, ownerCookie))).status,
+    ).toBe(204);
+    // Die letzte Liste lässt sich nicht löschen
+    expect(
+      (await fetch(`${BASE}/shopping/lists/${start[0]!.id}`, json('DELETE', {}, ownerCookie)))
+        .status,
+    ).toBe(400);
+  });
+
   it('führt doppelte Einkaufsartikel zusammen und erkennt die Kategorie', async () => {
     const first = (await (
-      await fetch(`${BASE}/shopping`, json('POST', { name: 'Tomaten' }, ownerCookie))
+      await fetch(
+        `${BASE}/shopping`,
+        json('POST', { listId: await listId(), name: 'Tomaten' }, ownerCookie),
+      )
     ).json()) as { id: string; category: string };
     expect(first.category).toBe('produce');
 
     const again = (await (
       await fetch(
         `${BASE}/shopping`,
-        json('POST', { name: 'tomaten', quantity: '1 kg' }, ownerCookie),
+        json('POST', { listId: await listId(), name: 'tomaten', quantity: '1 kg' }, ownerCookie),
       )
     ).json()) as { id: string; quantity: string };
     expect(again).toMatchObject({ id: first.id, quantity: '1 kg' });
 
     await fetch(`${BASE}/shopping/${first.id}`, json('PATCH', { done: true }, ownerCookie));
     const list = (await (
-      await fetch(`${BASE}/shopping`, { headers: { cookie: ownerCookie } })
+      await fetch(`${BASE}/shopping?list=${await listId()}`, { headers: { cookie: ownerCookie } })
     ).json()) as { done: boolean }[];
     expect(list).toEqual([expect.objectContaining({ done: true })]);
+  });
+
+  it('merkt sich unbekannte Artikel samt korrigierter Kategorie', async () => {
+    const item = (await (
+      await fetch(
+        `${BASE}/shopping`,
+        json('POST', { listId: await listId(), name: 'Spielekonsole' }, ownerCookie),
+      )
+    ).json()) as { id: string; category: string };
+    expect(item.category).toBe('other');
+
+    await fetch(
+      `${BASE}/shopping/${item.id}`,
+      json('PATCH', { category: 'household' }, ownerCookie),
+    );
+    const articles = (await (
+      await fetch(`${BASE}/shopping/articles`, { headers: { cookie: ownerCookie } })
+    ).json()) as { name: string; category: string }[];
+    expect(articles).toContainEqual(
+      expect.objectContaining({ name: 'Spielekonsole', category: 'household' }),
+    );
+
+    // Später erneut eingetragen: die gewählte Kategorie bleibt
+    await fetch(`${BASE}/shopping/${item.id}`, json('DELETE', {}, ownerCookie));
+    const again = (await (
+      await fetch(
+        `${BASE}/shopping`,
+        json('POST', { listId: await listId(), name: 'spielekonsole' }, ownerCookie),
+      )
+    ).json()) as { category: string };
+    expect(again.category).toBe('household');
+  });
+
+  it('legt Startmärkte an und speichert eine eigene Reihenfolge', async () => {
+    const stores = (await (
+      await fetch(`${BASE}/shopping/stores`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string; name: string; categoryOrder: string[] }[];
+    expect(stores.map((s) => s.name)).toEqual(['Standard', 'REWE Andernach', 'HIT Andernach']);
+    expect(stores[0]!.categoryOrder[0]).toBe('produce');
+
+    const res = await fetch(
+      `${BASE}/shopping/stores/${stores[1]!.id}`,
+      json('PATCH', { name: 'REWE', categoryOrder: ['drinks', 'produce'] }, ownerCookie),
+    );
+    const updated = (await res.json()) as { name: string; categoryOrder: string[] };
+    expect(updated.name).toBe('REWE');
+    // Fehlende Kategorien werden hinten ergänzt
+    expect(updated.categoryOrder.slice(0, 3)).toEqual(['drinks', 'produce', 'bakery']);
+    expect(updated.categoryOrder).toHaveLength(stores[0]!.categoryOrder.length);
+
+    const bad = await fetch(
+      `${BASE}/shopping/stores/${stores[1]!.id}`,
+      json('PATCH', { name: 'X', categoryOrder: ['drinks', 'drinks'] }, ownerCookie),
+    );
+    expect(bad.status).toBe(400);
+
+    const created = await fetch(
+      `${BASE}/shopping/stores`,
+      json('POST', { name: 'Aldi' }, ownerCookie),
+    );
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    expect(
+      (await fetch(`${BASE}/shopping/stores/${id}`, json('DELETE', {}, ownerCookie))).status,
+    ).toBe(204);
   });
 
   it('zeigt Google Kalender ohne Zugangsdaten als nicht eingerichtet', async () => {

@@ -33,14 +33,17 @@ model User {
 }
 
 model Household {
-  id          String          @id @default(uuid()) @db.Uuid
+  id          String            @id @default(uuid()) @db.Uuid
   name        String
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
   memberships Membership[]
   events      CalendarEvent[]
   todos       Todo[]
   shopping    ShoppingItem[]
+  articles    ShoppingArticle[]
+  stores      ShoppingStore[]
+  lists       ShoppingList[]
 
   @@map("households")
 }
@@ -138,8 +141,10 @@ model Todo {
 }
 
 model ShoppingItem {
-  id          String    @id @default(uuid()) @db.Uuid
-  householdId String    @db.Uuid
+  id          String       @id @default(uuid()) @db.Uuid
+  householdId String       @db.Uuid
+  /// Einkaufsliste, zu der der Artikel gehört
+  listId      String       @db.Uuid
   name        String
   /// Freitext wie "2", "500 g", "1 Packung"
   quantity    String?
@@ -147,13 +152,64 @@ model ShoppingItem {
   category    String
   /// Gesetzt = gekauft
   doneAt      DateTime?
-  createdById String?   @db.Uuid
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdById String?      @db.Uuid
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  household   Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  list        ShoppingList @relation(fields: [listId], references: [id], onDelete: Cascade)
 
   @@index([householdId, doneAt])
+  @@index([listId, doneAt])
   @@map("shopping_items")
+}
+
+/// Einkaufsliste des Haushalts (z. B. Wocheneinkauf, Drogerie, Party).
+model ShoppingList {
+  id          String         @id @default(uuid()) @db.Uuid
+  householdId String         @db.Uuid
+  name        String
+  position    Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  items       ShoppingItem[]
+
+  @@index([householdId, position])
+  @@map("shopping_lists")
+}
+
+/// Artikel, die der Haushalt schon einmal eingetragen hat, auch solche, die der
+/// eingebaute Katalog nicht kennt. Sie erscheinen später als Vorschläge.
+model ShoppingArticle {
+  id          String    @id @default(uuid()) @db.Uuid
+  householdId String    @db.Uuid
+  name        String
+  /// Kleingeschrieben ohne Umlaute/Sonderzeichen, verhindert Dubletten wie "Gurke"/"gurke"
+  key         String
+  category    String
+  useCount    Int       @default(1)
+  lastUsedAt  DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, key])
+  @@map("shopping_articles")
+}
+
+/// Supermarkt mit eigener Reihenfolge der Kategorien (so wie man durch den Markt läuft).
+model ShoppingStore {
+  id            String    @id @default(uuid()) @db.Uuid
+  householdId   String    @db.Uuid
+  name          String
+  /// Kategorie-Schlüssel aus @gepurzel/shared in Laufreihenfolge
+  categoryOrder String[]
+  position      Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, position])
+  @@map("shopping_stores")
 }
 
 /// Verbindung einer Person zu ihrem Google Kalender.

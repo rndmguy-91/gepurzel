@@ -8,10 +8,12 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   shoppingItemInputSchema,
   shoppingItemUpdateSchema,
+  type ShoppingArticleDto,
   type ShoppingItemDto,
   type ShoppingItemInput,
   type ShoppingItemUpdate,
@@ -24,9 +26,19 @@ import { ShoppingService } from './shopping.service';
 export class ShoppingController {
   constructor(private readonly shopping: ShoppingService) {}
 
+  /** Artikel einer Liste: GET /shopping?list=<id> */
   @Get()
-  list(@CurrentAuth() auth: AuthContext): Promise<ShoppingItemDto[]> {
-    return this.shopping.list(auth.household.id);
+  list(
+    @CurrentAuth() auth: AuthContext,
+    @Query('list', ParseUUIDPipe) listId: string,
+  ): Promise<ShoppingItemDto[]> {
+    return this.shopping.list(auth.household.id, listId);
+  }
+
+  /** Vom Haushalt schon genutzte Artikel, auch selbst eingetragene (für Vorschläge) */
+  @Get('articles')
+  articles(@CurrentAuth() auth: AuthContext): Promise<ShoppingArticleDto[]> {
+    return this.shopping.articles(auth.household.id);
   }
 
   @Post()

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PlusIcon } from '@phosphor-icons/react';
 import type { Me, TodoDto } from '@gepurzel/shared';
+import { AiBar } from '../components/AiBar';
 import { PageHeader } from '../components/PageHeader';
 import { useEvents, useMembers, useTodoSuggestions, useTodos } from '../data/hooks';
 import { ReminderStrip } from '../home/ReminderStrip';
@@ -43,7 +44,7 @@ export function HomePage({ me }: { me: Me }) {
   const suggestions = useTodoSuggestions(todayIso, todos.isSuccess && openCount < SUGGEST_BELOW);
 
   return (
-    <main className="page">
+    <main className="page has-floating-ai">
       <PageHeader
         title={`${greeting()}, ${me.user.displayName}`}
         subtitle={today.toLocaleDateString('de-DE', {
@@ -89,6 +90,8 @@ export function HomePage({ me }: { me: Me }) {
           </ul>
         </section>
       )}
+
+      <AiBar context="home" />
 
       <TodoSheet
         open={sheet.open}

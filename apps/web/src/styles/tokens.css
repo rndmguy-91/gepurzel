@@ -54,7 +54,8 @@
   --font-size-lg: 1.125rem; /* 18px */
   --font-size-xl: 1.375rem; /* 22px – Abschnittsüberschrift */
   --font-size-2xl: 1.75rem; /* 28px */
-  --font-size-3xl: 2.125rem; /* 34px – Seitentitel */
+  --font-size-3xl: 2.125rem; /* 34px */
+  --font-size-page-title: var(--font-size-2xl); /* Seitentitel (h1) */
 
   --font-weight-regular: 400;
   --font-weight-medium: 500;
@@ -82,7 +83,9 @@
 
   /* Innenabstände */
   --padding-page-x: var(--space-5);
-  --padding-page-top: var(--space-4);
+  /* Abstand unter der Statusleiste: iOS legt dort in installierten Web-Apps eine
+     Unschärfe über den Inhalt, die Überschrift muss darunter beginnen */
+  --padding-page-top: var(--space-6);
   --padding-page-bottom: var(--space-8);
   --padding-card: var(--space-4);
   --padding-row-y: var(--space-3);
@@ -126,8 +129,15 @@
   --z-tabbar: 10;
   --z-sticky: 5;
 
+  /* ---------- Bewegung ---------- */
+  --duration-transition: 280ms; /* Zoomen und Blättern */
+  --ease-transition: cubic-bezier(0.2, 0.8, 0.2, 1);
+
   /* ---------- Kalender ---------- */
+  /* feste Kopfzeile im Kalender (ohne Statusleiste): Abstand oben + Zeile mit Titel und Buttons */
+  --size-calendar-header: calc(var(--padding-page-top) + 44px);
   --calendar-hour-height: 64px; /* Höhe einer Stunde in der Tagesansicht */
+  --calendar-month-day-height: 96px; /* Tag im Monat: Zahl + bis zu drei Einträge + „+n“ */
   --calendar-gutter: 3rem; /* Breite der Uhrzeitspalte */
   --calendar-event-inset: 2px; /* Abstand der Termine zum Spaltenrand */
   --color-event-single-bg: var(--color-secondary); /* Termin einer Person */
@@ -138,8 +148,12 @@
   --color-now: var(--color-primary); /* Linie für die aktuelle Uhrzeit */
 
   /* ---------- KI-Leiste ---------- */
-  --size-ai-bar: 60px; /* Höhe der KI-Leiste über den Tabs */
-  --size-fab: 40px; /* runder Aktionsknopf (Plus oben rechts) */
+  --size-ai-bar: 44px; /* Höhe der schwebenden KI-Leiste auf Home */
+  /* Höhe von Chips und kleinen Bedienelementen in Leisten (Chips, Umschalter, Markt-Auswahl) */
+  --size-chip: 36px;
+  /* Runder Aktionsknopf oben rechts (Plus, Ansicht): überall gleich, so hoch wie die Chips */
+  --size-fab: var(--size-chip);
+  --size-fab-icon: var(--size-icon-sm);
 
   /* ---------- Markierungsfarben (Erinnerungen, z. B. Mülltonnen) ---------- */
   /* Bewusst Ausnahme vom Schwarz-Weiß: die Farbe trägt hier Information. */

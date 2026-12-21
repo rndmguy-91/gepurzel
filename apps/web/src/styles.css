@@ -40,7 +40,7 @@ h3 {
 }
 
 h1 {
-  font-size: var(--font-size-3xl);
+  font-size: var(--font-size-page-title);
 }
 
 h2 {
@@ -101,8 +101,9 @@ svg {
   padding-bottom: calc(var(--size-tabbar) + env(safe-area-inset-bottom));
 }
 
-.app.has-ai {
-  padding-bottom: calc(var(--size-tabbar) + var(--size-ai-bar) + env(safe-area-inset-bottom));
+/* Home: Platz unter dem Inhalt für die schwebende KI-Leiste */
+.page.has-floating-ai {
+  padding-bottom: calc(var(--padding-page-bottom) + var(--size-ai-bar) + var(--space-3));
 }
 
 .page {
@@ -111,6 +112,9 @@ svg {
   margin: 0 auto;
   padding: var(--padding-page-top) var(--padding-page-x) var(--padding-page-bottom);
   display: grid;
+  /* minmax(0, …): ein zu breites Element (lange Überschrift, Termintext) darf die Seite
+     nicht über den Bildschirmrand hinaus verbreitern */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gap-section);
   align-content: start;
 }
@@ -120,7 +124,6 @@ svg {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--gap-md);
-  padding-top: var(--space-4);
 }
 
 .page-header-text {
@@ -445,7 +448,7 @@ button {
 
 .day-view-header {
   position: sticky;
-  top: env(safe-area-inset-top);
+  top: calc(env(safe-area-inset-top) + var(--size-calendar-header));
   z-index: var(--z-sticky);
   display: grid;
   gap: var(--gap-xs);
@@ -610,10 +613,16 @@ button {
   width: var(--size-fab);
   height: var(--size-fab);
   margin-top: var(--space-1);
+  padding: 0;
   border: 0;
   border-radius: var(--radius-full);
   background: var(--color-primary);
   color: var(--color-on-primary);
+}
+
+.fab svg {
+  width: var(--size-fab-icon);
+  height: var(--size-fab-icon);
 }
 
 .fab:active {
@@ -713,7 +722,7 @@ textarea {
 }
 
 .chip {
-  min-height: 36px;
+  min-height: var(--size-chip);
   padding: var(--space-1) var(--space-4);
   border: var(--border-width) solid var(--color-border-strong);
   border-radius: var(--radius-full);
@@ -734,7 +743,8 @@ textarea {
   min-height: 36px;
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-full);
-  font-size: var(--font-size-sm);
+  /* mind. 16px, sonst zoomt iOS beim Antippen hinein */
+  font-size: var(--font-size-md);
 }
 
 /* ---------- Farbmarkierungen ---------- */
@@ -883,21 +893,29 @@ textarea {
 }
 
 /* ---------- KI-Leiste ---------- */
-.ai-bar {
+.ai-bar,
+.composer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--size-tabbar) + env(safe-area-inset-bottom) + var(--space-3));
+  z-index: var(--z-tabbar);
   display: grid;
   gap: var(--gap-sm);
-  padding: var(--space-2) var(--space-3) 0;
+  width: calc(100% - 2 * var(--padding-page-x));
+  max-width: var(--size-content-max);
+  transform: translateX(-50%);
 }
 
 .ai-input {
   display: flex;
   align-items: center;
-  gap: var(--gap-xs);
-  min-height: calc(var(--size-ai-bar) - var(--space-3));
-  padding: var(--space-1);
+  gap: var(--space-1);
+  height: var(--size-ai-bar);
+  padding: 0 var(--space-1);
   border-radius: var(--radius-full);
-  background: var(--color-surface);
+  background: var(--color-bg);
   border: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-raised);
 }
 
 .ai-text {
@@ -917,8 +935,8 @@ textarea {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-full);
@@ -932,6 +950,7 @@ textarea {
 }
 
 .ai-reply {
+  box-shadow: var(--shadow-raised);
   display: flex;
   align-items: flex-start;
   gap: var(--gap-sm);
@@ -939,7 +958,8 @@ textarea {
   overflow: auto;
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--color-bg);
+  border: var(--border-width) solid var(--color-border);
   font-size: var(--font-size-sm);
 }
 
@@ -1137,6 +1157,11 @@ textarea {
     0 0 0 2px var(--color-primary);
 }
 
+.today-empty.card {
+  padding: var(--padding-card);
+  text-align: left;
+}
+
 .today-empty,
 .today-more {
   padding: var(--space-2) 0 0;
@@ -1287,7 +1312,11 @@ textarea {
 }
 
 .week-day {
-  min-height: 220px;
+  /* füllt den Bildschirm zwischen Kopfzeile und Tab-Leiste */
+  min-height: calc(
+    100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--size-calendar-header) -
+      var(--size-tabbar) - var(--space-8)
+  );
   background: var(--color-surface);
 }
 
@@ -1304,7 +1333,9 @@ textarea {
 }
 
 .month-day {
-  min-height: 86px;
+  /* feste Höhe: nachladende Termine dürfen nichts verschieben (sonst springt das Scrollen) */
+  height: var(--calendar-month-day-height);
+  overflow: hidden;
   border-top: var(--border-width) solid var(--color-border);
   border-radius: 0;
 }
@@ -1343,7 +1374,7 @@ textarea {
 
 .year-month-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 1px;
 }
 
@@ -1422,27 +1453,6 @@ textarea {
 .shopping {
   display: grid;
   gap: var(--gap-section);
-}
-
-.shop-entry {
-  display: grid;
-  gap: var(--gap-md);
-  padding: var(--space-3);
-}
-
-.shop-input-row {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-sm);
-}
-
-.shop-input-row input {
-  flex: 1;
-  min-width: 0;
-}
-
-.shop-input-row .icon-plain {
-  margin: 0;
 }
 
 .shop-suggestions {
@@ -1563,4 +1573,809 @@ textarea {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
+}
+
+/* ---------- Kalender: feste Kopfzeile ---------- */
+.calendar-page {
+  gap: var(--gap-md);
+}
+
+.calendar-header {
+  position: sticky;
+  top: 0;
+  z-index: calc(var(--z-sticky) + 1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  height: calc(env(safe-area-inset-top) + var(--size-calendar-header));
+  /* deckt den Bereich unter der Statusleiste mit ab */
+  margin: calc(-1 * (env(safe-area-inset-top) + var(--padding-page-top)))
+    calc(-1 * var(--padding-page-x)) 0;
+  padding: calc(env(safe-area-inset-top) + var(--padding-page-top)) var(--padding-page-x) 0;
+  background: var(--color-bg);
+}
+
+.calendar-title {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.calendar-title h1 {
+  font-size: var(--font-size-2xl);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-actions {
+  display: flex;
+  gap: var(--gap-sm);
+  flex-shrink: 0;
+}
+
+.calendar-actions .fab {
+  margin-top: 0;
+}
+
+.fab.secondary {
+  background: var(--color-secondary);
+  color: var(--color-on-secondary);
+}
+
+.fab.secondary:active,
+.fab.secondary[aria-expanded='true'] {
+  background: var(--color-secondary-pressed);
+}
+
+/* Pinch-Zoom und Wischen gehören dem Kalender, nicht dem Browser */
+html.lock-page-zoom,
+html.lock-page-zoom body {
+  touch-action: pan-x pan-y;
+}
+
+/* Kein seitliches Verrutschen der Seite */
+.app {
+  overflow-x: clip;
+}
+
+/* ---------- Kalender: Übergänge (View Transitions) ----------
+   Kopfzeile und Tab-Leiste bleiben stehen und blenden nur über; der Inhalt darunter
+   zoomt bzw. gleitet. Der Ursprung (--transition-origin) ist der Punkt unter den Fingern. */
+.calendar-header {
+  view-transition-name: calendar-header;
+}
+
+.bottom-bar {
+  view-transition-name: tab-bar;
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--duration-transition);
+  animation-timing-function: var(--ease-transition);
+}
+
+html[data-transition] ::view-transition-old(root),
+html[data-transition] ::view-transition-new(root) {
+  animation-duration: var(--duration-transition);
+  animation-timing-function: var(--ease-transition);
+  animation-fill-mode: both;
+  transform-origin: var(--transition-origin, 50% 40%);
+  mix-blend-mode: normal;
+}
+
+html[data-transition='zoom-in']::view-transition-old(root) {
+  animation-name: zoom-old-in;
+}
+html[data-transition='zoom-in']::view-transition-new(root) {
+  animation-name: zoom-new-in;
+}
+html[data-transition='zoom-out']::view-transition-old(root) {
+  animation-name: zoom-old-out;
+}
+html[data-transition='zoom-out']::view-transition-new(root) {
+  animation-name: zoom-new-out;
+}
+html[data-transition='next']::view-transition-old(root) {
+  animation-name: slide-old-next;
+}
+html[data-transition='next']::view-transition-new(root) {
+  animation-name: slide-new-next;
+}
+html[data-transition='prev']::view-transition-old(root) {
+  animation-name: slide-old-prev;
+}
+html[data-transition='prev']::view-transition-new(root) {
+  animation-name: slide-new-prev;
+}
+
+/* Hineinzoomen: das Alte wächst und verblasst, das Neue kommt aus der Tiefe */
+@keyframes zoom-old-in {
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+@keyframes zoom-new-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+/* Herauszoomen: umgekehrt */
+@keyframes zoom-old-out {
+  to {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes zoom-new-out {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+/* Wischen: seitlich gleiten */
+@keyframes slide-old-next {
+  to {
+    opacity: 0;
+    transform: translateX(-30%);
+  }
+}
+@keyframes slide-new-next {
+  from {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+@keyframes slide-old-prev {
+  to {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+@keyframes slide-new-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-30%);
+  }
+}
+
+.weekday-header {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + var(--size-calendar-header));
+  z-index: var(--z-sticky);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding-block: var(--space-1);
+  background: var(--color-bg);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.infinite-sentinel {
+  height: 1px;
+}
+
+.month-section {
+  padding-top: var(--space-4);
+}
+
+.month-section-title {
+  padding-bottom: var(--space-2);
+  font-size: var(--font-size-lg);
+}
+
+.year-section {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
+}
+
+.year-section-title {
+  font-size: var(--font-size-2xl);
+}
+
+/* ---------- Ausklappmenü ---------- */
+.menu {
+  position: relative;
+}
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  z-index: calc(var(--z-tabbar) + 1);
+  min-width: 220px;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  border: var(--border-width) solid var(--color-border);
+  box-shadow:
+    var(--shadow-raised),
+    0 12px 32px rgb(0 0 0 / 12%);
+}
+
+.menu-list.end {
+  right: 0;
+}
+
+.menu-list.start {
+  left: 0;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+}
+
+.menu-item:active,
+.menu-item[aria-checked='true'] {
+  background: var(--color-surface);
+}
+
+.menu-item span {
+  flex: 1;
+}
+
+.shop-suggestion-qty {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+/* Bei offener Tastatur direkt über ihr statt über der (verdeckten) Tab-Leiste */
+html.keyboard-open .ai-bar,
+html.keyboard-open .composer {
+  bottom: calc(var(--keyboard-inset) + var(--space-2));
+}
+
+/* ---------- Eingabe fest unten (Einkauf) ---------- */
+.composer {
+  z-index: var(--z-tabbar);
+  display: grid;
+  gap: var(--gap-sm);
+  width: calc(100% - 2 * var(--padding-page-x));
+  max-width: var(--size-content-max);
+  transform: translateX(-50%);
+}
+
+.composer-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--size-ai-bar);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  border: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-raised);
+}
+
+.composer-text {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+}
+
+.composer-text:focus-visible {
+  outline: none;
+}
+
+.composer-input .ai-icon-button:disabled {
+  opacity: 0.3;
+}
+
+.composer-panel {
+  display: grid;
+  gap: var(--gap-md);
+  max-height: 45dvh;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+  border: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-raised);
+}
+
+.composer-panel .shop-quantity-bar {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.composer-panel .shop-suggestions + .shop-quantity-bar {
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* Platz unter dem Inhalt, damit die feste Eingabe nichts verdeckt */
+.has-composer {
+  padding-bottom: calc(var(--size-ai-bar) + var(--space-6));
+}
+
+/* ---------- Überschrift mit Icon und Chip-Navigation ---------- */
+.chip-nav {
+  display: flex;
+  gap: var(--gap-sm);
+  /* Reihe darf seitlich scrollen, wenn sie breiter als der Bildschirm wird */
+  margin-inline: calc(-1 * var(--padding-page-x));
+  padding-inline: var(--padding-page-x);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chip-nav .chip {
+  flex-shrink: 0;
+}
+
+/* Icon des Bereichs ganz links (z. B. Essen): ohne Rahmen, wie der aktive Tab unten */
+.chip-home {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-chip);
+  height: var(--size-chip);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+}
+
+/* Rechts noch verborgene Chips: weich ausblenden statt hart abschneiden */
+.chip-nav.fade-right {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);
+}
+
+/* Erste Zeile einer Seite ohne sichtbare Überschrift: Chips (scrollen) + Plus (steht) */
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.page-toolbar .chip-nav {
+  flex: 1;
+  min-width: 0;
+  /* nur links bis an den Bildschirmrand, rechts endet die Reihe vor dem Plus */
+  margin-right: 0;
+  padding-right: 0;
+}
+
+.page-toolbar .fab {
+  margin-top: 0;
+}
+
+/* In einer Einkaufsliste: unter der Chip-Reihe der doppelte Kachelabstand (16px) */
+.page-toolbar + .shopping {
+  margin-top: calc(2 * var(--gap-sm) - var(--gap-section));
+}
+
+/* Runder Chip nur mit Icon: Zurück */
+.chip-back {
+  display: grid;
+  place-items: center;
+  width: var(--size-chip);
+  padding: 0;
+}
+
+.overview-row .overview-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.overview-row .overview-text span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* ---------- Einkauf: Markt-Auswahl ---------- */
+.store-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 160px;
+  padding-inline: var(--space-3);
+}
+
+.store-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-trigger svg {
+  flex-shrink: 0;
+}
+
+.menu-separator {
+  height: var(--border-width);
+  margin: var(--space-1) var(--space-2);
+  background: var(--color-border);
+}
+
+/* ---------- Markt bearbeiten ---------- */
+.sheet-form {
+  display: grid;
+  gap: var(--gap-lg);
+}
+
+.order-section {
+  display: grid;
+  gap: var(--gap-sm);
+}
+
+.order-hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.order-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: var(--size-touch);
+  padding-right: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.order-row.dragging {
+  z-index: 1;
+  background: var(--color-bg);
+  box-shadow:
+    var(--shadow-raised),
+    0 8px 24px rgb(0 0 0 / 14%);
+}
+
+.order-handle {
+  display: grid;
+  place-items: center;
+  width: var(--size-touch);
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: grab;
+  /* sonst scrollt der Finger die Seite statt die Zeile zu ziehen */
+  touch-action: none;
+}
+
+.order-position {
+  width: 1.5em;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.shop-swatch {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  background: var(--category-bg);
+}
+
+.order-label {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--font-weight-medium);
+}
+
+.order-row .icon-plain:disabled {
+  opacity: 0.3;
+}
+
+.button-link {
+  justify-self: start;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+}
+
+/* ---------- Einkauf: Kategorie für unbekannte Artikel ---------- */
+.chip.category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shop-tile .shop-initial svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Eine Zeile, seitlich wischbar: hält das Feld über der Tastatur niedrig */
+.chips.scroll-row {
+  flex-wrap: nowrap;
+  margin-inline: calc(-1 * var(--space-3));
+  padding-inline: var(--space-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips.scroll-row .chip {
+  flex-shrink: 0;
+}
+
+.composer-panel .shop-quantity-bar + .shop-quantity-bar {
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* ---------- Kalender: „Heute“ unten links ---------- */
+.today-button {
+  position: fixed;
+  left: calc(var(--padding-page-x) + env(safe-area-inset-left));
+  bottom: calc(var(--size-tabbar) + env(safe-area-inset-bottom) + var(--space-3));
+  z-index: var(--z-tabbar);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-5);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  box-shadow:
+    var(--shadow-raised),
+    0 6px 20px rgb(0 0 0 / 12%);
+  /* bleibt bei Zoom- und Wischanimationen stehen */
+  view-transition-name: today-button;
+}
+
+.today-button:active {
+  background: var(--color-surface);
+}
+
+/* Auswahlpunkt mit Icon-Button dahinter (z. B. Markt + Stift) */
+.menu-row {
+  display: flex;
+  align-items: center;
+}
+
+.menu-row .menu-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-item-action {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-touch);
+  height: var(--size-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-muted);
+}
+
+.menu-item-action:active {
+  background: var(--color-surface);
+}
+
+/* Mit Stift dahinter braucht der Name etwas mehr Platz */
+.menu-list:has(.menu-row) {
+  min-width: 260px;
+}
+
+/* ---------- Einkauf: Übersicht der Listen ---------- */
+.shopping-lists {
+  display: grid;
+  gap: var(--gap-md);
+}
+
+.list-row-with-action {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-2);
+}
+
+.list-row-with-action .list-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.list > li + li.list-row-with-action {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.list > li + li.list-row-with-action .list-row {
+  border-top: 0;
+}
+
+/* ---------- Essen: Startseite ---------- */
+.food-overview {
+  display: grid;
+  gap: var(--gap-section);
+}
+
+.next-meal {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  width: 100%;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.next-meal .overview-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.next-meal .overview-text span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.next-meal-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+/* „…“-Kachel: neutral, führt in die ganze Liste */
+.shop-tile.shop-more {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.shop-tile.shop-more .shop-initial {
+  background: var(--color-bg);
+}
+
+/* ---------- Einkaufsliste: Leiste mit Ansicht (links) und Markt (rechts) ---------- */
+.shop-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  /* Darunter nur so viel Abstand wie zwischen den Kacheln */
+  margin-bottom: calc(var(--gap-sm) - var(--gap-section));
+}
+
+/* Zwei bis drei gleichwertige Optionen nebeneinander. Gleicher Stil wie ein Chip (z. B. die
+   Markt-Auswahl daneben): Rahmen außen herum, die gewählte Option als schwarzes Icon. */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-chip);
+  padding: 0 var(--space-1);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+}
+
+.segmented button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-subtle);
+}
+
+.segmented button[aria-pressed='true'] {
+  color: var(--color-text);
+}
+
+/* ---------- Einkaufsliste: Listenansicht ---------- */
+.shop-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.shop-rows > li + li {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.shop-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: var(--space-2) var(--padding-row-x);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.shop-row:active {
+  background: var(--color-surface-pressed);
+}
+
+.shop-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop-row-quantity {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.shop-row.done {
+  color: var(--color-text-muted);
+}
+
+.shop-row.done .shop-initial {
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
+.shop-row .shop-initial svg {
+  width: 18px;
+  height: 18px;
+}
+
+.menu-item:disabled {
+  color: var(--color-text-subtle);
+}
+
+.menu-label {
+  display: grid;
+}
+
+.menu-hint {
+  color: var(--color-text-subtle);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
 }

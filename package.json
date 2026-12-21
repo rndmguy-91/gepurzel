@@ -15,7 +15,7 @@
     "build": "npm run build -w @gepurzel/shared && npm run build -w @gepurzel/api && npm run build -w @gepurzel/web",
     "typecheck": "npm run build -w @gepurzel/shared && npm run typecheck --workspaces --if-present",
     "db:up": "docker compose up -d db",
-    "db:migrate": "npm run db:migrate -w @gepurzel/api",
+    "db:migrate": "npm run db:migrate -w @gepurzel/api --",
     "db:studio": "npm run db:studio -w @gepurzel/api",
     "format": "prettier --write .",
     "lint": "eslint .",

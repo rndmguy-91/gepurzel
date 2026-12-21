@@ -2,12 +2,13 @@ import { Navigate, Route, Routes } from 'react-router';
 import { useAuthStatus, useMe } from './auth';
 import { AppShell } from './components/AppShell';
 import { CalendarPage } from './pages/CalendarPage';
-import { FoodPage, RecipesPage } from './pages/FoodPage';
+import { FoodIndex, FoodPage, MealPlanPage, RecipesPage } from './pages/FoodPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { TodosPage } from './pages/TodosPage';
+import { ShoppingListsPage } from './shopping/ShoppingListsPage';
 import { ShoppingPage } from './shopping/ShoppingPage';
 
 /** Entscheidet anhand des Anmeldestatus, was angezeigt wird: Einrichtung, Anmeldung oder App. */
@@ -38,9 +39,11 @@ export function App() {
         <Route path="kalender" element={<CalendarPage me={me.data} />} />
         <Route path="todos" element={<TodosPage />} />
         <Route path="essen" element={<FoodPage />}>
-          <Route index element={<Navigate to="rezepte" replace />} />
-          <Route path="einkauf" element={<ShoppingPage />} />
+          <Route index element={<FoodIndex />} />
+          <Route path="einkauf" element={<ShoppingListsPage />} />
+          <Route path="einkauf/:listId" element={<ShoppingPage />} />
           <Route path="rezepte" element={<RecipesPage />} />
+          <Route path="wochenplan" element={<MealPlanPage />} />
         </Route>
         <Route path="einstellungen" element={<SettingsPage me={me.data} />} />
       </Route>
