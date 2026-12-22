@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { reminderListSchema } from './reminders';
+import { todoColors, type TodoColor } from './basics';
 
 const isoDateTime = z.iso.datetime({ offset: true, message: 'Ungültiger Zeitpunkt' });
 
@@ -13,6 +15,10 @@ export const calendarEventInputSchema = z
     participantIds: z.array(z.uuid()).min(1, 'Mindestens eine Person auswählen'),
     /** Termin zusätzlich im Google Kalender der anlegenden Person speichern */
     syncToGoogle: z.boolean().default(false),
+    /** Farbmarkierung (z. B. Mülltonne) */
+    color: z.enum(todoColors).nullish(),
+    /** Erinnerungen; ersetzt alle bisherigen. Weggelassen: bleiben und wandern mit. */
+    reminders: reminderListSchema.optional(),
   })
   .refine((e) => new Date(e.endsAt) >= new Date(e.startsAt), {
     message: 'Das Ende liegt vor dem Beginn',
@@ -31,6 +37,7 @@ export type CalendarEventDto = {
   endsAt: string;
   allDay: boolean;
   participantIds: string[];
-  /** 'google', wenn der Termin mit einem Google Kalender verbunden ist */
-  source: 'local' | 'google';
+  /** 'google', wenn der Termin mit einem Google Kalender verbunden ist, 'import' aus einer Datei */
+  source: 'local' | 'google' | 'import';
+  color: TodoColor | null;
 };

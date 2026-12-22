@@ -21,7 +21,11 @@ function DayEntries({ events }: { events: CalendarEvent[] }) {
   return (
     <span className="day-entries">
       {shown.map((event) => (
-        <span key={event.key} className={entryClass('mini-event', event)}>
+        <span
+          key={event.key}
+          className={entryClass('mini-event', event)}
+          data-color={event.color ?? undefined}
+        >
           {event.title}
         </span>
       ))}

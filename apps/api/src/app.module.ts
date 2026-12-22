@@ -11,6 +11,8 @@ import { PrismaModule } from './prisma/prisma.module';
 import { ShoppingModule } from './shopping/shopping.module';
 import { ProjectsModule } from './projects/projects.module';
 import { TodosModule } from './todos/todos.module';
+import { RemindersModule } from './reminders/reminders.module';
+import { ImportModule } from './import/import.module';
 
 /**
  * Modularer Monolith: Jede Fachfunktion ist ein eigenes Nest-Modul.
@@ -26,6 +28,8 @@ import { TodosModule } from './todos/todos.module';
     GoogleModule,
     CalendarModule,
     TodosModule,
+    RemindersModule,
+    ImportModule,
     ProjectsModule,
     ShoppingModule,
     AiModule,

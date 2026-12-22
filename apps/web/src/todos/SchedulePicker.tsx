@@ -29,7 +29,10 @@ const DURATIONS = [
   { label: '2 Std.', minutes: 120 },
 ];
 
-const todaySlot = (): TaskSlot => ({
+/** Termin im Dialog (mit Kennung, sobald er gespeichert ist) */
+export type SlotDraft = TaskSlot;
+
+const todaySlot = (): SlotDraft => ({
   plannedDate: localIsoDate(new Date()),
   startMinute: null,
   durationMinutes: null,
@@ -50,27 +53,37 @@ export function slotSummary(slot: TaskSlot): string {
 export function ScheduleBox({
   slots,
   onChange,
+  locked = false,
   children,
 }: {
-  slots: TaskSlot[];
-  onChange: (slots: TaskSlot[]) => void;
+  slots: SlotDraft[];
+  onChange: (slots: SlotDraft[]) => void;
+  /** Schalter nicht bedienbar (bestehender Termin bleibt ein Termin) */
+  locked?: boolean;
   children?: ReactNode;
 }) {
-  const [last, setLast] = useState<TaskSlot[]>(slots.length ? slots : [todaySlot()]);
+  const [last, setLast] = useState<SlotDraft[]>(slots.length ? slots : [todaySlot()]);
   const on = slots.length > 0;
   // Aus: die letzten Termine bleiben (unsichtbar) stehen, damit das Zuklappen weich läuft
   const shown = on ? slots : last;
-  const change = (next: TaskSlot[]) => {
+  const change = (next: SlotDraft[]) => {
     if (next.length) setLast(next);
     onChange(next);
   };
-  const setSlot = (index: number, slot: TaskSlot) =>
+  const setSlot = (index: number, slot: SlotDraft) =>
     change(shown.map((s, i) => (i === index ? slot : s)));
   const removeSlot = (index: number) => change(shown.filter((_, i) => i !== index));
-  // Neuer Termin: einen Tag nach dem letzten, zur selben Zeit
+  // Neuer Termin: einen Tag nach dem letzten, zur selben Zeit (ohne Kennung: ein neuer)
   const addSlot = () => {
     const prev = shown.at(-1) ?? todaySlot();
-    change([...shown, { ...prev, plannedDate: addIsoDays(prev.plannedDate, 1) }]);
+    change([
+      ...shown,
+      {
+        plannedDate: addIsoDays(prev.plannedDate, 1),
+        startMinute: prev.startMinute,
+        durationMinutes: prev.durationMinutes,
+      },
+    ]);
   };
 
   const summary = on
@@ -83,6 +96,7 @@ export function ScheduleBox({
       summary={summary}
       on={on}
       onToggle={(next) => change(next ? last : [])}
+      locked={locked}
     >
       {shown.map((slot, i) => (
         <div key={i} className="slot-section">
@@ -112,11 +126,20 @@ export function ScheduleBox({
   );
 }
 
-function SlotFields({ value, onChange }: { value: TaskSlot; onChange: (value: TaskSlot) => void }) {
+function SlotFields({
+  value,
+  onChange,
+}: {
+  value: SlotDraft;
+  onChange: (value: SlotDraft) => void;
+}) {
   const { plannedDate, startMinute, durationMinutes } = value;
+  // Kennung und Erinnerungen bleiben erhalten (sonst entstünde ein neuer Termin)
   const set = (next: Partial<TaskSlot>) => {
     const result = normalizeSchedule({ ...value, ...next });
-    if (result.ok && result.value.plannedDate) onChange(result.value as TaskSlot);
+    if (result.ok && result.value.plannedDate) {
+      onChange({ ...value, ...(result.value as TaskSlot) });
+    }
   };
   const allDay = startMinute === null;
   const endMinute = startMinute === null ? null : startMinute + (durationMinutes ?? 0);

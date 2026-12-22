@@ -19,6 +19,8 @@ async function bootstrap(): Promise<void> {
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(cookieParser());
+  // Größere JSON-Anfragen nur so weit wie nötig: ICS-Import schickt die Datei (max. 2 MB) mit
+  app.useBodyParser('json', { limit: '3mb' });
   // SIGTERM von Docker sauber behandeln: laufende Anfragen fertig, DB-Verbindung schließen
   app.enableShutdownHooks();
 

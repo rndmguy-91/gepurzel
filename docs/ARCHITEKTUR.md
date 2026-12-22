@@ -94,6 +94,7 @@ gebaut. Daten und Geschäftslogik bleiben damit unabhängig vom KI-Anbieter.
 **Stand:** Die KI-Leiste (Text, Spracheingabe, Bilder) ist in der App eingebaut und ruft
 `POST /api/ai/chat` auf. Der Endpunkt antwortet noch mit einem Hinweis. Als Nächstes folgen
 OpenAI mit Function Calling auf `TodosService`, `EventsService` und `ShoppingService`.
+Umgesetzt: siehe [docs/KI.md](KI.md) – zentraler Werkzeug-Katalog (`apps/api/src/ai/tools/`), OpenAI Responses API mit strict Function Calling, später auch für einen MCP-Server nutzbar.
 Die Vorschläge (`GET /api/todos/suggestions`) kommen bis dahin aus einfachen Regeln.
 
 ## Entwicklungsreihenfolge

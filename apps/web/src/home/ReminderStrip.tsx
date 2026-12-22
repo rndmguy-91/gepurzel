@@ -1,54 +1,63 @@
 import { BellRingingIcon, CheckIcon } from '@phosphor-icons/react';
-import { currentSlot, type Member, type TodoDto } from '@gepurzel/shared';
+import { reminderColor, reminderTitle, type ReminderDto } from '@gepurzel/shared';
 import { useToggleTodo } from '../data/hooks';
-import { fromIsoDate, relativeDayLabel, toIsoDate } from '../lib/dates';
+import { reminderHint } from '../lib/reminders';
 
 /**
- * Wichtige Erinnerungen für heute als farbige Karten, waagerecht scrollbar.
- * Die Farbe trägt Information, z. B. welche Mülltonne rausgestellt wird.
+ * Fällige Erinnerungen als farbige Karten, waagerecht scrollbar – egal ob von einem Termin,
+ * einer Aufgabe, einem Import oder eigenständig. Die Farbe trägt Information (z. B. welche
+ * Mülltonne). Antippen öffnet Termin, Aufgabe bzw. Erinnerung; die Karte bleibt stehen.
+ * Nur bei Aufgaben gibt es ein Häkchen: es erledigt die Aufgabe, die Karte bleibt abgehakt
+ * sichtbar, bis ihr Tag vorbei ist (siehe activeReminders).
  */
 export function ReminderStrip({
   reminders,
-  members,
+  now,
   onOpen,
 }: {
-  reminders: TodoDto[];
-  members?: Member[];
-  onOpen: (todo: TodoDto) => void;
+  reminders: ReminderDto[];
+  now: Date;
+  onOpen: (reminder: ReminderDto) => void;
 }) {
   const toggle = useToggleTodo();
   if (reminders.length === 0) return null;
-  const today = toIsoDate(new Date());
 
   return (
     <section className="reminder-strip" aria-label="Wichtige Erinnerungen">
-      {reminders.map((todo) => {
-        const assignees = members?.filter((m) => todo.assigneeIds.includes(m.id)) ?? [];
-        // Erinnerungen tragen ihren Tag als Planung (früher „dueDate“) oder als Fälligkeit
-        const since = todo.dueDate ?? currentSlot(todo, today)?.plannedDate ?? null;
-        const overdue = since !== null && since < today;
+      {reminders.map((r) => {
+        const title = reminderTitle(r);
+        const task = r.anchor.type === 'task' && r.anchor.id ? r.anchor.id : null;
+        const done = task !== null && r.anchor.done;
         return (
-          <article key={todo.id} className="reminder-card" data-color={todo.color ?? 'none'}>
-            <button type="button" className="reminder-body" onClick={() => onOpen(todo)}>
+          <article
+            key={r.id}
+            className={done ? 'reminder-card done' : 'reminder-card'}
+            data-color={reminderColor(r) ?? 'none'}
+          >
+            <button type="button" className="reminder-body" onClick={() => onOpen(r)}>
               <BellRingingIcon className="icon-sm" weight="fill" aria-hidden />
-              <strong>{todo.title}</strong>
+              <strong>{title}</strong>
               <small>
                 {[
-                  overdue && since ? `seit ${relativeDayLabel(fromIsoDate(since))}` : 'Heute',
-                  assignees.map((m) => m.displayName).join(', '),
+                  done ? 'Erledigt' : reminderHint(r, now),
+                  r.text && r.anchor.type !== 'none' ? r.anchor.title : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
               </small>
             </button>
-            <button
-              type="button"
-              className="reminder-done"
-              aria-label={`${todo.title} erledigt`}
-              onClick={() => toggle.mutate({ id: todo.id, done: true })}
-            >
-              <CheckIcon className="icon-sm" weight="bold" aria-hidden />
-            </button>
+            {task && (
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={done}
+                className="reminder-done"
+                aria-label={done ? `${title} wieder öffnen` : `${title} erledigt`}
+                onClick={() => toggle.mutate({ id: task, done: !done })}
+              >
+                {done && <CheckIcon className="icon-sm" weight="bold" aria-hidden />}
+              </button>
+            )}
           </article>
         );
       })}

@@ -315,3 +315,51 @@ gewählter Menüeintrag). Aktiver Tab unten und das Bereichs-Icon in der Chip-Re
 Termine einer Person haben Pastell als Hintergrund. Informationsfarben (Mülltonnen,
 Kategorien) bleiben davon unberührt. Die zuletzt bekannte Farbe liegt im localStorage und wird
 vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
+
+## Erinnerungen (`components/ReminderEditor.tsx`, `components/ReminderBox.tsx`)
+
+- Erinnerungen sind ein eigenes Konzept (Tabelle `reminders`): zu einem Termin, zu einer
+  Aufgabe (optional zu einem bestimmten ihrer Termine) oder eigenständig. Mehrere je Eintrag.
+- **Relativ** (Vorlauf in Minuten oder Tagen) wandert mit, wenn der Termin verschoben wird;
+  **absolut** (fester Tag, optional Uhrzeit) bleibt. Ohne Uhrzeit gilt der ganze Tag.
+- Der Zeitpunkt wird gespeichert (`fireAt`) und bei jeder Änderung am Bezug neu berechnet –
+  Grundlage für spätere Push-Benachrichtigungen (`notifiedAt`).
+- Im Dialog „Neuer Eintrag“ ist „Erinnerung“ ein eigener Kasten mit Schalter, wie „Termin“
+  und „Aufgabe“ (`components/ReminderBox.tsx`), frei kombinierbar: mit Termin bezieht sie sich
+  auf ihn (bei mehreren: „Für jeden Termin“ oder nur einen), ohne Termin gilt ein fester Tag,
+  allein ist es eine eigenständige Erinnerung (Text = Titel).
+- Eine Auswahl wie in üblichen Kalendern; bei ganztägigen Einträgen nur Tage (mit optionaler
+  Uhrzeit). Derselbe `ReminderEditor` im Dialog und beim Import.
+- Startseite: fällige Erinnerungen aus allen Quellen oben als Karten (`activeReminders`).
+  Antippen öffnet Termin, Aufgabe bzw. Erinnerung – die Karte bleibt. Nur Aufgaben haben ein
+  Häkchen: es erledigt die Aufgabe, die Karte bleibt abgehakt stehen. Karten gehen von selbst,
+  wenn der Anlass vorbei ist (Termin zu Ende, erledigte Aufgabe nach ihrem Tag, eigenständige
+  am Ende ihres Tages); offene Aufgaben bleiben, bis sie erledigt sind. Aufgaben mit Karte
+  stehen darunter nicht noch einmal.
+
+## Datenimport (Einstellungen › Haushalt verwalten › Datenimport)
+
+- ICS-Dateien bis 2 MB, gelesen mit `ical.js` (keine KI). Wiederholungen werden bis zwei Jahre
+  voraus aufgelöst; Abweichungen einzelner Vorkommen und Absagen werden berücksichtigt.
+- Ablauf: Datei → Einstellungen (Termine, Aufgaben fällig am Tag oder beides: Aufgaben mit
+  Termin; ganztägig, Vergangenes,
+  Erinnerungen, je Kategorie mitnehmen, Farbe und Erinnerungstext) → Vorschau (schreibt
+  nichts) → „n Einträge importieren“.
+- Wiedererkennung über die ICS-UID samt Vorkommen (`externalKey`): erneutes Importieren legt
+  nichts doppelt an; geänderte Einträge werden nur in Titel, Zeit, Ort und Notiz aktualisiert.
+- Farben je Kategorie werden aus dem Namen vorgeschlagen (Restmüll, Bio, Papier, Gelb …) und
+  sind frei änderbar; nichts ist auf eine Stadt zugeschnitten.
+
+## Termine bearbeiten
+
+- Ein bestehender Termin öffnet sich in derselben Maske wie „Neuer Eintrag“, nur mit
+  „Speichern“: „Termin“ bleibt an, darunter Erinnerungen und die Checkliste des Termins.
+  „Aufgabe“ einschalten macht aus dem Termin eine abhakbare Aufgabe (der Termin entfällt).
+- Ganztägige Termine stehen nicht im Tagesablauf der Startseite; woran zu denken ist (z. B.
+  Mülltonne), zeigen die Erinnerungen oben.
+
+## Feste Kopfleiste
+
+- Die erste Zeile jeder Seite (Bereichs-Icon, Chips, Plus; `PageToolbar`) bleibt beim
+  Scrollen oben stehen – mit weißem Hintergrund bis unter die Statusleiste und einem weichen
+  Übergang darunter (`--size-header-fade`). Im Kalender gilt dasselbe für den Kalenderkopf.

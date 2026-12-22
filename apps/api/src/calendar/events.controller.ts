@@ -47,7 +47,7 @@ export class EventsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(calendarEventInputSchema)) body: CalendarEventInput,
   ): Promise<CalendarEventDto> {
-    return this.events.update(auth.household.id, id, body);
+    return this.events.update(auth.household.id, auth.user.id, id, body);
   }
 
   @Delete(':id')

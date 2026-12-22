@@ -5,10 +5,17 @@ import type {
   CalendarEventDto,
   CalendarEventInput,
   GoogleStatus,
+  IcsImportInput,
+  IcsImportResult,
+  IcsPreview,
+  ImportSourceDto,
   Member,
   ProjectDto,
   ProjectInput,
   ProjectUpdate,
+  ReminderCreate,
+  ReminderDto,
+  ReminderUpdate,
   ShoppingArticleDto,
   ShoppingItemDto,
   ShoppingItemInput,
@@ -54,7 +61,10 @@ export function useSaveEvent() {
       id
         ? api<CalendarEventDto>(`/events/${id}`, { method: 'PUT', body: input })
         : api<CalendarEventDto>('/events', { method: 'POST', body: input }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['reminders'] });
+      return queryClient.invalidateQueries({ queryKey: ['events'] });
+    },
   });
 }
 
@@ -62,7 +72,10 @@ export function useDeleteEvent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<void>(`/events/${id}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['reminders'] });
+      return queryClient.invalidateQueries({ queryKey: ['events'] });
+    },
   });
 }
 
@@ -71,6 +84,8 @@ export function useDeleteEvent() {
 /** Nach jeder Änderung an Aufgaben: alle Aufgabenansichten und der Projektfortschritt */
 function invalidateTasks(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: ['projects'] });
+  // Erinnerungen wandern mit Terminen mit und zeigen, ob die Aufgabe erledigt ist
+  void queryClient.invalidateQueries({ queryKey: ['reminders'] });
   return queryClient.invalidateQueries({ queryKey: ['todos'] });
 }
 
@@ -169,6 +184,19 @@ export function usePatchTodo() {
       queryClient.setQueriesData<TodoDto[]>({ queryKey: ['todos'] }, (todos) =>
         Array.isArray(todos) ? todos.map((t) => (t.id === id ? applyPatch(t, patch) : t)) : todos,
       );
+      // Erinnerungskarten zeigen sofort, ob ihre Aufgabe erledigt ist
+      if (patch.done !== undefined) {
+        const done = patch.done;
+        queryClient.setQueriesData<ReminderDto[]>({ queryKey: ['reminders'] }, (list) =>
+          Array.isArray(list)
+            ? list.map((r) =>
+                r.anchor.type === 'task' && r.anchor.id === id
+                  ? { ...r, anchor: { ...r.anchor, done } }
+                  : r,
+              )
+            : list,
+        );
+      }
     },
     onSettled: () => invalidateTasks(queryClient),
   });
@@ -188,6 +216,77 @@ export function useDeleteTodo() {
   return useMutation({
     mutationFn: (id: string) => api<void>(`/todos/${id}`, { method: 'DELETE' }),
     onSuccess: () => invalidateTasks(queryClient),
+  });
+}
+
+/* ---------- Erinnerungen ---------- */
+
+// Schlüssel: ['reminders','list'] (Bereich und Startseite), ['reminders','event',id],
+// ['reminders','todo',id] (Dialoge). invalidate auf ['reminders'] aktualisiert alle.
+
+export const useReminders = () =>
+  useQuery({
+    queryKey: ['reminders', 'list'],
+    queryFn: () => api<ReminderDto[]>('/reminders'),
+    // Fällige Erinnerungen erscheinen auch bei geöffneter App (Zeit prüft die Ansicht minütlich)
+    refetchInterval: 5 * 60_000,
+  });
+
+/** Erinnerungen eines Termins bzw. einer Aufgabe (für den Dialog) */
+export function useItemReminders(owner: { eventId?: string; todoId?: string }) {
+  const [kind, id] = owner.eventId ? ['event', owner.eventId] : ['todo', owner.todoId];
+  return useQuery({
+    queryKey: ['reminders', kind, id],
+    queryFn: () => api<ReminderDto[]>(`/reminders?${kind}Id=${id ?? ''}`),
+    enabled: Boolean(id),
+  });
+}
+
+export function useSaveReminder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: ReminderCreate | ReminderUpdate }) =>
+      id
+        ? api<ReminderDto>(`/reminders/${id}`, { method: 'PATCH', body: input })
+        : api<ReminderDto>('/reminders', { method: 'POST', body: input }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reminders'] }),
+  });
+}
+
+export function useDeleteReminder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/reminders/${id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['reminders'] }),
+  });
+}
+
+/* ---------- Datenimport ---------- */
+
+export const useImportSources = () =>
+  useQuery({
+    queryKey: ['import', 'sources'],
+    queryFn: () => api<ImportSourceDto[]>('/import/sources'),
+  });
+
+/** Vorschau: schreibt nichts */
+export const useIcsPreview = () =>
+  useMutation({
+    mutationFn: (input: IcsImportInput) =>
+      api<IcsPreview>('/import/ics/preview', { method: 'POST', body: input }),
+  });
+
+/** Import nach Bestätigung; danach alle betroffenen Ansichten neu laden */
+export function useIcsImport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: IcsImportInput) =>
+      api<IcsImportResult>('/import/ics', { method: 'POST', body: input }),
+    onSuccess: () => {
+      for (const key of ['events', 'todos', 'reminders', 'import']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    },
   });
 }
 
@@ -358,8 +457,16 @@ export function useGoogleAction() {
 
 /* ---------- KI ---------- */
 
-export const useAiChat = () =>
-  useMutation({
+/** Anfrage an den Assistenten; was er geändert hat, wird danach neu geladen */
+export function useAiChat() {
+  const queryClient = useQueryClient();
+  return useMutation({
     mutationFn: (input: AiChatInput) =>
       api<AiChatReply>('/ai/chat', { method: 'POST', body: input }),
+    onSuccess: (reply) => {
+      for (const key of reply.invalidate) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    },
   });
+}

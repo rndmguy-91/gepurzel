@@ -58,13 +58,13 @@ function event(title: string, start: string, end: string, people = [CHRISTOPH]):
     allDay: false,
     participantIds: people,
     source: 'local',
+    color: null,
   };
 }
 
 /** Ort aller Aufgaben-IDs in der Startseite: jede ID darf nur einmal vorkommen */
 function placements(agenda: ReturnType<typeof homeAgenda>): string[] {
   return [
-    ...agenda.reminders.map((t) => t.id),
     ...agenda.timeline.flatMap((i) => (i.task ? [i.task.id] : [])),
     ...agenda.today.map((i) => i.task.id),
   ];
@@ -184,6 +184,19 @@ describe('Startseite', () => {
     expect(agenda.timeline[1]?.entry.type).toBe('task');
   });
 
+  it('lässt ganztägige Termine aus dem Tagesablauf', () => {
+    const biotonne = {
+      ...event('Abholung Biotonne', '2026-12-22T00:00', '2026-12-23T00:00'),
+      allDay: true,
+    };
+    const agenda = homeAgenda({
+      tasks: [],
+      events: [biotonne, event('Abendessen', '2026-12-22T19:00', '2026-12-22T21:00')],
+      now,
+    });
+    expect(agenda.timeline.map((i) => i.entry.title)).toEqual(['Abendessen']);
+  });
+
   it('zeigt jede Aufgabe nur einmal (Tagesablauf vor „Heute noch“)', () => {
     const timedAndDue = task({
       plannedDate: today,
@@ -198,6 +211,18 @@ describe('Startseite', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(agenda.today.map((i) => i.task.id)).toEqual([dayAndDue.id]);
     expect(agenda.today[0]?.reason).toBe('due-today');
+  });
+
+  it('zeigt Aufgaben mit aktiver Erinnerung nur in der Erinnerungsleiste', () => {
+    const reminded = task({ plannedDate: today });
+    const other = task({ plannedDate: today });
+    const agenda = homeAgenda({
+      tasks: [reminded, other],
+      events: [],
+      now,
+      remindedTaskIds: new Set([reminded.id]),
+    });
+    expect(placements(agenda)).toEqual([other.id]);
   });
 
   it('lässt verpasste Aufgaben sichtbar und unterscheidet verpasst von überfällig', () => {

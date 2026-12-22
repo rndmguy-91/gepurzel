@@ -138,6 +138,7 @@
   --z-tabbar: 10;
   --z-pull-refresh: 20; /* Kreis beim Aktualisieren, über Kopfzeilen */
   --z-sticky: 5;
+  --size-header-fade: var(--space-4); /* weicher Übergang unter festen Kopfzeilen */
 
   /* ---------- Bewegung ---------- */
   --duration-transition: 280ms; /* Zoomen und Blättern */

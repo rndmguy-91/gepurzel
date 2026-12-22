@@ -12,6 +12,7 @@
  */
 import type { CalendarEventDto } from './calendar';
 import type { TaskSlot, TodoDto } from './todos';
+import type { TodoColor } from './basics';
 
 /** Anzeige-Dauer einer Aufgabe mit Uhrzeit, aber ohne Dauer (belegt keinen Zeitraum) */
 export const TASK_DISPLAY_MINUTES = 30;
@@ -37,6 +38,8 @@ export type AgendaEntry = {
    * Eine Aufgabe nur mit Uhrzeit steht im Tagesablauf, blockiert aber keinen Zeitraum.
    */
   occupies: boolean;
+  /** Farbe, die Information trägt (z. B. importierte Müllabfuhr), sonst schwarz-weiß */
+  color?: TodoColor | null;
 };
 
 /* ---------- Datum ---------- */
@@ -125,6 +128,7 @@ export function eventToEntry(event: CalendarEventDto): AgendaEntry {
     done: false,
     slot: 0,
     occupies: true,
+    color: event.color,
   };
 }
 
@@ -144,6 +148,7 @@ export function slotToEntry(task: TodoDto, index: number): AgendaEntry | null {
     done: task.done,
     slot: index,
     occupies: timing.hasDuration,
+    color: task.color,
   };
 }
 
@@ -202,8 +207,6 @@ export type TimelineItem = {
 export type TodayItem = { task: TodoDto; reason: TodayReason };
 
 export type HomeAgenda = {
-  /** wichtige Erinnerungen (Leiste ganz oben) */
-  reminders: TodoDto[];
   /** Tagesablauf: Termine und Aufgaben mit Uhrzeit, chronologisch */
   timeline: TimelineItem[];
   /** Heute noch zu erledigen */
@@ -233,10 +236,16 @@ export function homeAgenda({
   tasks,
   events,
   now,
+  remindedTaskIds = new Set(),
 }: {
   tasks: TodoDto[];
   events: CalendarEventDto[];
   now: Date;
+  /**
+   * Aufgaben, deren Erinnerung gerade oben in der Erinnerungsleiste steht: Sie erscheinen auf
+   * der Startseite nicht noch einmal (siehe `activeReminders`).
+   */
+  remindedTaskIds?: ReadonlySet<string>;
 }): HomeAgenda {
   const today = localIsoDate(now);
   const dayStart = localDateTime(today);
@@ -244,19 +253,19 @@ export function homeAgenda({
   const nowMs = now.getTime();
   const placed = new Set<string>();
 
-  // 1. Erinnerungen
-  const reminders = tasks.filter(
-    (t) =>
-      t.kind === 'REMINDER' &&
-      !t.done &&
-      (t.slots.some((s) => s.plannedDate <= today) || (t.dueDate !== null && t.dueDate <= today)),
-  );
-  for (const t of reminders) placed.add(t.id);
+  // 1. Erinnerungsleiste: Aufgaben mit aktiver Erinnerung stehen schon dort. Aufgaben vom
+  //    alten Typ „wichtige Erinnerung“ zeigt die Startseite nur über ihre Erinnerung.
+  for (const t of tasks) {
+    if (remindedTaskIds.has(t.id) || t.kind === 'REMINDER') placed.add(t.id);
+  }
 
-  // 2. Tagesablauf: heutige Termine (nur laufende und kommende) und heutige Aufgaben mit Uhrzeit
+  // 2. Tagesablauf: heutige Termine mit Uhrzeit (nur laufende und kommende) und heutige
+  //    Aufgaben mit Uhrzeit. Ganztägige Termine (z. B. Müllabfuhr) gehören nicht in den Ablauf;
+  //    woran zu denken ist, zeigen die Erinnerungen oben.
   const timeline: TimelineItem[] = [];
   for (const event of events) {
     const entry = eventToEntry(event);
+    if (entry.allDay) continue;
     if (entry.end <= dayStart || entry.start >= dayEnd) continue;
     if (entry.end.getTime() <= nowMs) continue;
     timeline.push({
@@ -317,7 +326,7 @@ export function homeAgenda({
     )
     .slice(0, MORE_PREVIEW);
 
-  return { reminders, timeline, today: todayItems, moreOpen: rest.length, more };
+  return { timeline, today: todayItems, moreOpen: rest.length, more };
 }
 
 function todayReason(task: TodoDto, today: string): TodayReason | null {

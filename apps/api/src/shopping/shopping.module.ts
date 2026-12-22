@@ -10,5 +10,6 @@ import { StoresService } from './stores.service';
 @Module({
   controllers: [ListsController, StoresController, ShoppingController],
   providers: [ShoppingService, StoresService, ListsService],
+  exports: [ShoppingService, ListsService],
 })
 export class ShoppingModule {}

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   normalizeSlots,
@@ -13,6 +14,7 @@ import {
 import { assertHouseholdMembers } from '../common/household-members';
 import type { Prisma, Todo, TodoSlot } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { RemindersService, type Db } from '../reminders/reminders.service';
 
 const DONE_VISIBLE_DAYS = 14;
 
@@ -29,17 +31,44 @@ const withSlots = {
 } satisfies Prisma.TodoInclude;
 
 const slotToDto = (slot: TodoSlot): TaskSlot => ({
+  id: slot.id,
   plannedDate: dayFromDb(slot.plannedDate)!,
   startMinute: slot.startMinute,
   durationMinutes: slot.durationMinutes,
 });
 
-const slotsToDb = (slots: TaskSlot[]) =>
-  slots.map((s) => ({
-    plannedDate: dayToDb(s.plannedDate)!,
-    startMinute: s.startMinute,
-    durationMinutes: s.durationMinutes,
-  }));
+const slotFields = (s: TaskSlot) => ({
+  plannedDate: dayToDb(s.plannedDate)!,
+  startMinute: s.startMinute,
+  durationMinutes: s.durationMinutes,
+});
+
+/**
+ * Termine vorbereiten: Jeder bekommt eine Kennung (neue eine frisch erzeugte), damit
+ * Erinnerungen per `slotIndex` (Position in der Eingabe) auf ihn zeigen können, auch wenn
+ * normalizeSlots sortiert oder doppelte zusammenfasst.
+ */
+function prepareSlots(
+  raw: ReadonlyArray<{
+    id?: string;
+    plannedDate: string;
+    startMinute?: number | null;
+    durationMinutes?: number | null;
+  }>,
+  known: Set<string>,
+) {
+  const withIds = raw.map((s) => ({ ...s, id: s.id && known.has(s.id) ? s.id : randomUUID() }));
+  const normalized = normalizeSlots(withIds);
+  if (!normalized.ok) throw new BadRequestException(normalized.error);
+  const keyOf = (s: TaskSlot) => `${s.plannedDate}|${s.startMinute}|${s.durationMinutes}`;
+  const kept = new Map(normalized.value.map((s) => [keyOf(s), s.id!]));
+  // Position in der Eingabe → Kennung des (ggf. zusammengefassten) Termins
+  const slotIds = withIds.map((s) => {
+    const one = normalizeSlots([s]);
+    return one.ok && one.value[0] ? (kept.get(keyOf(one.value[0])) ?? s.id) : s.id;
+  });
+  return { slots: normalized.value, slotIds };
+}
 
 /** Sortierung nach dem frühesten Termin: Aufgaben ohne Termin zuletzt */
 const byFirstSlot = (a: TodoDto, b: TodoDto) =>
@@ -69,7 +98,23 @@ export function toTodoDto(row: Todo & { slots: TodoSlot[] }): TodoDto {
 
 @Injectable()
 export class TodosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reminders: RemindersService,
+  ) {}
+
+  /** Termine einer Aufgabe auf die Liste bringen; bestehende (gleiche Kennung) bleiben erhalten */
+  private async syncSlots(db: Db, todoId: string, slots: TaskSlot[]): Promise<void> {
+    const ids = slots.map((s) => s.id!);
+    await db.todoSlot.deleteMany({ where: { todoId, id: { notIn: ids } } });
+    for (const slot of slots) {
+      await db.todoSlot.upsert({
+        where: { id: slot.id! },
+        create: { id: slot.id!, todoId, ...slotFields(slot) },
+        update: slotFields(slot),
+      });
+    }
+  }
 
   /** Offene Aufgaben und die in den letzten zwei Wochen erledigten. */
   async list(householdId: string): Promise<TodoDto[]> {
@@ -139,26 +184,44 @@ export class TodosService {
     }
   }
 
-  async create(householdId: string, userId: string, raw: TodoInput): Promise<TodoDto> {
+  async create(
+    householdId: string,
+    userId: string,
+    raw: TodoInput,
+    /** Herkunft: von Hand, von der KI oder aus einem Import */
+    source: 'MANUAL' | 'AI' | 'EXTERNAL' = 'MANUAL',
+  ): Promise<TodoDto> {
     const input = todoInputSchema.parse(raw);
     await this.checkReferences(householdId, input);
-    const slots = normalizeSlots(input.slots);
-    if (!slots.ok) throw new BadRequestException(slots.error);
-    const row = await this.prisma.todo.create({
-      include: withSlots,
-      data: {
-        householdId,
-        createdById: userId,
-        title: input.title,
-        notes: input.notes ?? null,
-        slots: { create: slotsToDb(slots.value) },
-        dueDate: dayToDb(input.dueDate) ?? null,
-        assigneeIds: [...new Set(input.assigneeIds)],
-        kind: input.kind,
-        color: input.color ?? null,
-        eventId: input.eventId ?? null,
-        projectId: input.projectId ?? null,
-      },
+    const { slots, slotIds } = prepareSlots(input.slots, new Set());
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.todo.create({
+        data: {
+          householdId,
+          createdById: userId,
+          title: input.title,
+          notes: input.notes ?? null,
+          slots: { create: slots.map((s) => ({ id: s.id!, ...slotFields(s) })) },
+          dueDate: dayToDb(input.dueDate) ?? null,
+          assigneeIds: [...new Set(input.assigneeIds)],
+          kind: input.kind,
+          color: input.color ?? null,
+          eventId: input.eventId ?? null,
+          projectId: input.projectId ?? null,
+          source,
+        },
+      });
+      if (input.reminders?.length) {
+        await this.reminders.replace(
+          tx,
+          householdId,
+          userId,
+          { todoId: created.id, slotIds },
+          input.reminders,
+          source,
+        );
+      }
+      return tx.todo.findUniqueOrThrow({ where: { id: created.id }, include: withSlots });
     });
     return toTodoDto(row);
   }
@@ -173,32 +236,60 @@ export class TodosService {
     if (!existing) throw new NotFoundException('Aufgabe nicht gefunden');
     await this.checkReferences(householdId, input);
 
-    const slots = input.slots === undefined ? undefined : normalizeSlots(input.slots);
-    if (slots && !slots.ok) throw new BadRequestException(slots.error);
+    const knownSlots = await this.prisma.todoSlot.findMany({
+      where: { todoId: id },
+      select: { id: true },
+    });
+    const prepared =
+      input.slots === undefined
+        ? undefined
+        : prepareSlots(input.slots, new Set(knownSlots.map((s) => s.id)));
 
-    const row = await this.prisma.todo.update({
-      where: { id },
-      include: withSlots,
-      data: {
-        title: input.title,
-        notes: input.notes,
-        // Termine als Ganzes ersetzen: alte löschen, neue anlegen (eine Transaktion)
-        ...(slots?.ok ? { slots: { deleteMany: {}, create: slotsToDb(slots.value) } } : {}),
-        dueDate: dayToDb(input.dueDate),
-        assigneeIds: input.assigneeIds ? [...new Set(input.assigneeIds)] : undefined,
-        kind: input.kind,
-        color: input.color,
-        eventId: input.eventId,
-        projectId: input.projectId,
-        // Erledigt gilt für alle Zuständigen gemeinsam; gespeichert wird, wer wann abgehakt hat
-        ...(input.done === undefined
-          ? {}
-          : input.done
-            ? existing.doneAt
-              ? {}
-              : { doneAt: new Date(), doneById: userId }
-            : { doneAt: null, doneById: null }),
-      },
+    const row = await this.prisma.$transaction(async (tx) => {
+      // Termine auf die neue Liste bringen; gleiche Kennung = derselbe Termin (Erinnerungen bleiben)
+      if (prepared) await this.syncSlots(tx, id, prepared.slots);
+      await tx.todo.update({
+        where: { id },
+        data: {
+          title: input.title,
+          notes: input.notes,
+          dueDate: dayToDb(input.dueDate),
+          assigneeIds: input.assigneeIds ? [...new Set(input.assigneeIds)] : undefined,
+          kind: input.kind,
+          color: input.color,
+          eventId: input.eventId,
+          projectId: input.projectId,
+          // Erledigt gilt für alle Zuständigen gemeinsam; gespeichert wird, wer wann abgehakt hat
+          ...(input.done === undefined
+            ? {}
+            : input.done
+              ? existing.doneAt
+                ? {}
+                : { doneAt: new Date(), doneById: userId }
+              : { doneAt: null, doneById: null }),
+        },
+      });
+      if (input.reminders) {
+        const slotIds =
+          prepared?.slotIds ??
+          (
+            await tx.todoSlot.findMany({
+              where: { todoId: id },
+              orderBy: [{ plannedDate: 'asc' }, { startMinute: { sort: 'asc', nulls: 'first' } }],
+            })
+          ).map((s) => s.id);
+        await this.reminders.replace(
+          tx,
+          householdId,
+          userId,
+          { todoId: id, slotIds },
+          input.reminders,
+        );
+      } else {
+        // Erinnerungen wandern mit geänderten Terminen bzw. der Fälligkeit mit
+        await this.reminders.recompute(tx, { todoId: id });
+      }
+      return tx.todo.findUniqueOrThrow({ where: { id }, include: withSlots });
     });
     return toTodoDto(row);
   }

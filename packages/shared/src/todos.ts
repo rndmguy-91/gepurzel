@@ -1,19 +1,8 @@
 import { z } from 'zod';
+import { reminderListSchema } from './reminders';
 
-/** Farben für Markierungen, z. B. Mülltonnen. Die Anzeige kommt aus den Design-Tokens. */
-export const todoColors = ['yellow', 'green', 'brown', 'blue', 'black', 'red'] as const;
-export type TodoColor = (typeof todoColors)[number];
-
-export const todoColorLabels: Record<TodoColor, string> = {
-  yellow: 'Gelb (Gelbe Tonne)',
-  green: 'Grün (Papier/Glas)',
-  brown: 'Braun (Bio)',
-  blue: 'Blau (Papier)',
-  black: 'Schwarz (Restmüll)',
-  red: 'Rot (Wichtig)',
-};
-
-export const MINUTES_PER_DAY = 24 * 60;
+export { todoColors, todoColorLabels, MINUTES_PER_DAY, type TodoColor } from './basics';
+import { todoColors, MINUTES_PER_DAY, type TodoColor } from './basics';
 
 const isoDate = z.iso.date({ message: 'Ungültiges Datum' });
 const minuteOfDay = z
@@ -43,6 +32,8 @@ export type TaskSchedule = {
  * zu jedem erscheint sie im Kalender. Ohne Uhrzeit: ganztägig (Aufgabe des Tages).
  */
 export type TaskSlot = {
+  /** Kennung des Termins; bleibt beim Ändern erhalten (Erinnerungen hängen daran) */
+  id?: string;
   plannedDate: string;
   startMinute: number | null;
   durationMinutes: number | null;
@@ -53,6 +44,8 @@ export const MAX_SLOTS = 20;
 
 const slotSchema = z
   .object({
+    /** Bestehender Termin: bleibt erhalten, statt neu angelegt zu werden */
+    id: z.uuid().optional(),
     /** Tag, YYYY-MM-DD */
     plannedDate: isoDate,
     /** Startzeit in Minuten ab 0 Uhr (lokal) */
@@ -82,6 +75,11 @@ const todoFields = {
   eventId: z.uuid().nullish(),
   /** Optional: gehört zu diesem Projekt */
   projectId: z.uuid().nullish(),
+  /**
+   * Erinnerungen; ersetzt beim Ändern alle bisherigen (mit `id` bleibt eine bestehende).
+   * Weggelassen: Erinnerungen bleiben und wandern mit geänderten Terminen mit.
+   */
+  reminders: reminderListSchema.optional(),
 };
 
 /**
@@ -121,6 +119,7 @@ export function normalizeSchedule(
  */
 export function normalizeSlots(
   slots: ReadonlyArray<{
+    id?: string;
     plannedDate: string;
     startMinute?: number | null;
     durationMinutes?: number | null;
@@ -135,7 +134,7 @@ export function normalizeSlots(
       durationMinutes: slot.durationMinutes ?? null,
     });
     if (!one.ok) return one;
-    const value = one.value as TaskSlot;
+    const value = { ...(slot.id ? { id: slot.id } : {}), ...(one.value as TaskSlot) };
     const key = `${value.plannedDate}|${value.startMinute}|${value.durationMinutes}`;
     if (seen.has(key)) continue;
     seen.add(key);

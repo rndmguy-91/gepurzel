@@ -7,6 +7,8 @@
  *     Sie wird vor dem Test geleert! Niemals auf die Produktions- oder Entwicklungsdatenbank zeigen lassen.
  */
 import { spawn, execSync, type ChildProcess } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,6 +16,76 @@ import { PrismaClient } from '../src/generated/prisma/client';
 
 const DATABASE_URL = process.env['E2E_DATABASE_URL'];
 const PORT = 3999;
+/** Nachgebildeter OpenAI-Dienst: CI löst nie echte (kostenpflichtige) KI-Anfragen aus */
+const OPENAI_PORT = 3998;
+
+type FakeOpenAiRequest = {
+  instructions: string;
+  input: { type?: string; role?: string; content?: unknown; call_id?: string; output?: string }[];
+  tools: { name: string; strict: boolean; parameters: Record<string, unknown> }[];
+  store: boolean;
+};
+let openAiHandler: (body: FakeOpenAiRequest) => unknown[] = () => [fakeMessage('Hallo!')];
+const openAiRequests: { body: FakeOpenAiRequest; authorization: string | undefined }[] = [];
+
+function fakeMessage(text: string) {
+  return {
+    type: 'message',
+    id: 'msg_test',
+    role: 'assistant',
+    status: 'completed',
+    content: [{ type: 'output_text', text, annotations: [] }],
+  };
+}
+
+function fakeCall(name: string, args: unknown, id: string) {
+  return {
+    type: 'function_call',
+    id: `fc_${id}`,
+    call_id: `call_${id}`,
+    name,
+    arguments: JSON.stringify(args),
+    status: 'completed',
+  };
+}
+
+function startFakeOpenAi(): Promise<Server> {
+  const fake = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
+    req.on('end', () => {
+      const body = JSON.parse(raw) as FakeOpenAiRequest;
+      openAiRequests.push({ body, authorization: req.headers.authorization });
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          id: `resp_${openAiRequests.length}`,
+          object: 'response',
+          created_at: 0,
+          status: 'completed',
+          model: 'test-model',
+          output: openAiHandler(body),
+          error: null,
+          incomplete_details: null,
+          instructions: null,
+          metadata: {},
+          parallel_tool_calls: true,
+          temperature: null,
+          tool_choice: 'auto',
+          tools: [],
+          top_p: null,
+        }),
+      );
+    });
+  });
+  return new Promise((done) => fake.listen(OPENAI_PORT, '127.0.0.1', () => done(fake)));
+}
+
+/** Ergebnisse der Werkzeuge, die die API in dieser Anfrage an „OpenAI“ geschickt hat */
+const toolOutputs = (body: FakeOpenAiRequest) =>
+  body.input
+    .filter((item) => item.type === 'function_call_output')
+    .map((item) => JSON.parse(item.output ?? '{}') as Record<string, unknown>);
 const BASE = `http://127.0.0.1:${PORT}/api`;
 const apiDir = resolve(__dirname, '..');
 
@@ -57,6 +129,7 @@ function sessionCookie(res: Response): string {
 
 describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
   let server: ChildProcess | undefined;
+  let fakeOpenAi: Server | undefined;
   let ownerCookie = '';
 
   beforeAll(async () => {
@@ -72,9 +145,19 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
     );
     await prisma.$disconnect();
 
+    fakeOpenAi = await startFakeOpenAi();
     server = spawn(process.execPath, ['dist/main.js'], {
       cwd: apiDir,
-      env: { ...env, PORT: String(PORT), NODE_ENV: 'test', COOKIE_SECURE: 'false' },
+      env: {
+        ...env,
+        PORT: String(PORT),
+        NODE_ENV: 'test',
+        COOKIE_SECURE: 'false',
+        OPENAI_API_KEY: 'sk-test-nicht-echt',
+        OPENAI_BASE_URL: `http://127.0.0.1:${OPENAI_PORT}/v1`,
+        OPENAI_MODEL: 'test-model',
+        OPENAI_REASONING_EFFORT: '',
+      },
       stdio: 'inherit',
     });
     await waitForHealth();
@@ -82,6 +165,7 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
 
   afterAll(() => {
     server?.kill('SIGTERM');
+    fakeOpenAi?.close();
   });
 
   it('meldet einen gesunden Zustand', async () => {
@@ -313,8 +397,16 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
         id: task.id,
         // sortiert nach Tag
         slots: [
-          { plannedDate: '2026-12-27', startMinute: 600, durationMinutes: 120 },
-          { plannedDate: '2026-12-28', startMinute: 840, durationMinutes: 120 },
+          expect.objectContaining({
+            plannedDate: '2026-12-27',
+            startMinute: 600,
+            durationMinutes: 120,
+          }),
+          expect.objectContaining({
+            plannedDate: '2026-12-28',
+            startMinute: 840,
+            durationMinutes: 120,
+          }),
         ],
       }),
     ]);
@@ -825,6 +917,488 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
   it('zeigt Google Kalender ohne Zugangsdaten als nicht eingerichtet', async () => {
     const res = await fetch(`${BASE}/integrations/google`, { headers: { cookie: ownerCookie } });
     expect(await res.json()).toMatchObject({ configured: false, connected: false });
+  });
+
+  describe('Erinnerungen und Kalenderimport', () => {
+    type Reminder = {
+      id: string;
+      kind: string;
+      text: string | null;
+      fireDate: string;
+      fireMinute: number | null;
+      fireAt: string;
+      slotId: string | null;
+      acknowledgedAt: string | null;
+      anchor: { type: string; title: string; done: boolean };
+    };
+    const get = async <T>(path: string, cookie = ownerCookie) =>
+      (await (await fetch(`${BASE}${path}`, { headers: { cookie } })).json()) as T;
+    const send = (method: string, path: string, body: unknown, cookie = ownerCookie) =>
+      fetch(`${BASE}${path}`, json(method, body, cookie));
+    let foreign = '';
+
+    beforeAll(async () => {
+      // Zweite Sitzung in einem anderen Haushalt: für Berechtigungsprüfungen
+      const login = await fetch(
+        `${BASE}/auth/login`,
+        json('POST', { email: 'alex@example.test', password: 'ein-langes-passwort' }),
+      );
+      foreign = sessionCookie(login);
+      await send('POST', '/household/new', { name: 'Fremder Haushalt' }, foreign);
+    });
+
+    it('verschiebt relative Erinnerungen mit dem Termin, feste bleiben', async () => {
+      const me = await get<{ user: { id: string } }>('/auth/me');
+      const created = await send('POST', '/events', {
+        title: 'Geburtstag Oma',
+        startsAt: '2027-02-15T00:00:00+01:00',
+        endsAt: '2027-02-16T00:00:00+01:00',
+        allDay: true,
+        participantIds: [me.user.id],
+        reminders: [
+          { kind: 'RELATIVE', offsetDays: 7, text: 'Geschenk besorgen' },
+          { kind: 'RELATIVE', offsetDays: 1, atMinute: 18 * 60, text: 'Geschenk einpacken' },
+          { kind: 'RELATIVE', offsetDays: 0, text: 'Gratulieren' },
+          { kind: 'ABSOLUTE', date: '2027-01-31' },
+        ],
+      });
+      expect(created.status).toBe(201);
+      const event = (await created.json()) as { id: string };
+      const before = await get<Reminder[]>(`/reminders?eventId=${event.id}`);
+      expect(before.map((r) => [r.text, r.fireDate, r.fireMinute])).toEqual([
+        [null, '2027-01-31', null],
+        ['Geschenk besorgen', '2027-02-08', null],
+        ['Geschenk einpacken', '2027-02-14', 18 * 60],
+        ['Gratulieren', '2027-02-15', null],
+      ]);
+
+      // Zur Kenntnis nehmen ändert den Termin nicht. Beim Verschieben bleibt es nur, wo sich
+      // der Zeitpunkt nicht ändert (feste Erinnerung)
+      await send('POST', `/reminders/${before[0]!.id}/acknowledge`, { acknowledged: true });
+      const ack = await send('POST', `/reminders/${before[1]!.id}/acknowledge`, {
+        acknowledged: true,
+      });
+      expect(((await ack.json()) as Reminder).acknowledgedAt).not.toBeNull();
+
+      const moved = await send('PUT', `/events/${event.id}`, {
+        title: 'Geburtstag Oma',
+        startsAt: '2027-02-20T00:00:00+01:00',
+        endsAt: '2027-02-21T00:00:00+01:00',
+        allDay: true,
+        participantIds: [me.user.id],
+      });
+      expect(moved.status).toBe(200);
+      const after = await get<Reminder[]>(`/reminders?eventId=${event.id}`);
+      expect(after.map((r) => [r.text, r.fireDate])).toEqual([
+        [null, '2027-01-31'],
+        ['Geschenk besorgen', '2027-02-13'],
+        ['Geschenk einpacken', '2027-02-19'],
+        ['Gratulieren', '2027-02-20'],
+      ]);
+      // Neuer Zeitpunkt: die Erinnerung erscheint wieder; die feste bleibt bestätigt
+      expect(after.find((r) => r.text === 'Geschenk besorgen')?.acknowledgedAt).toBeNull();
+      expect(after.find((r) => r.kind === 'ABSOLUTE')?.acknowledgedAt).not.toBeNull();
+
+      // Fremder Haushalt sieht und ändert nichts
+      expect(await get<Reminder[]>(`/reminders?eventId=${event.id}`, foreign)).toEqual([]);
+      expect(
+        (
+          await send(
+            'POST',
+            `/reminders/${before[0]!.id}/acknowledge`,
+            { acknowledged: true },
+            foreign,
+          )
+        ).status,
+      ).toBe(404);
+      expect((await send('DELETE', `/reminders/${before[0]!.id}`, {}, foreign)).status).toBe(404);
+    });
+
+    it('bindet Erinnerungen an einen bestimmten Termin einer Aufgabe', async () => {
+      const created = await send('POST', '/todos', {
+        title: 'Steuererklärung',
+        slots: [
+          { plannedDate: '2027-05-09', startMinute: 10 * 60, durationMinutes: 60 },
+          { plannedDate: '2027-05-16', startMinute: 9 * 60, durationMinutes: 60 },
+        ],
+        reminders: [{ kind: 'RELATIVE', offsetMinutes: 30, slotIndex: 1 }],
+      });
+      expect(created.status).toBe(201);
+      const todo = (await created.json()) as {
+        id: string;
+        slots: { id: string; plannedDate: string; startMinute: number }[];
+      };
+      const [first, second] = todo.slots;
+      const [reminder] = await get<Reminder[]>(`/reminders?todoId=${todo.id}`);
+      expect(reminder).toMatchObject({
+        slotId: second!.id,
+        fireDate: '2027-05-16',
+        fireMinute: 8 * 60 + 30,
+      });
+
+      // Zweiten Termin verschieben (Kennung bleibt): Erinnerung wandert mit, bleibt dieselbe
+      const patched = await send('PATCH', `/todos/${todo.id}`, {
+        slots: [first, { ...second, plannedDate: '2027-05-23', startMinute: 14 * 60 }],
+      });
+      expect(patched.status).toBe(200);
+      const [movedReminder] = await get<Reminder[]>(`/reminders?todoId=${todo.id}`);
+      expect(movedReminder).toMatchObject({
+        id: reminder!.id,
+        fireDate: '2027-05-23',
+        fireMinute: 13 * 60 + 30,
+      });
+
+      // Abhaken der Aufgabe bestätigt die Erinnerung nicht; Termin entfernen entfernt sie
+      await send('PATCH', `/todos/${todo.id}`, { done: true });
+      const [stillOpen] = await get<Reminder[]>(`/reminders?todoId=${todo.id}`);
+      expect(stillOpen).toMatchObject({ acknowledgedAt: null, anchor: { done: true } });
+      await send('PATCH', `/todos/${todo.id}`, { slots: [first] });
+      expect(await get<Reminder[]>(`/reminders?todoId=${todo.id}`)).toEqual([]);
+    });
+
+    it('legt eigenständige Erinnerungen nur mit Text und Datum an', async () => {
+      expect(
+        (await send('POST', '/reminders', { kind: 'ABSOLUTE', date: '2027-01-02' })).status,
+      ).toBe(400);
+      expect(
+        (await send('POST', '/reminders', { kind: 'RELATIVE', offsetDays: 1, text: 'Ohne Bezug' }))
+          .status,
+      ).toBe(400);
+      const res = await send('POST', '/reminders', {
+        kind: 'ABSOLUTE',
+        date: '2027-01-02',
+        atMinute: 8 * 60,
+        text: 'Rechnung bezahlen',
+        color: 'red',
+      });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({
+        text: 'Rechnung bezahlen',
+        fireDate: '2027-01-02',
+        fireAt: '2027-01-02T07:00:00.000Z',
+        anchor: { type: 'none' },
+      });
+      const list = await get<Reminder[]>('/reminders');
+      expect(list.some((r) => r.text === 'Rechnung bezahlen')).toBe(true);
+      expect(
+        (await get<Reminder[]>('/reminders', foreign)).some((r) => r.text === 'Rechnung bezahlen'),
+      ).toBe(false);
+    });
+
+    it('importiert ICS-Dateien mit Vorschau, ohne Duplikate und mit Erinnerungen', async () => {
+      const content = readFileSync(resolve(__dirname, 'fixtures/abfall.ics'), 'utf8');
+      const config = {
+        content,
+        fileName: 'abfall.ics',
+        sourceName: 'Müllabfuhr',
+        target: 'event',
+        allDay: true,
+        includePast: true,
+        reminders: [{ kind: 'RELATIVE', offsetDays: 1, atMinute: 18 * 60 }],
+        categories: [
+          {
+            key: 'Abholung Biotonne',
+            include: true,
+            color: 'brown',
+            reminderText: 'Biotonne rausstellen',
+          },
+          { key: 'Restmüll', include: false },
+        ],
+      };
+      expect(
+        (await send('POST', '/import/ics/preview', { ...config, content: 'kaputt' })).status,
+      ).toBe(400);
+
+      const preview = (await (await send('POST', '/import/ics/preview', config)).json()) as {
+        counts: Record<string, number>;
+        categories: { key: string; suggestedColor: string | null }[];
+        entries: {
+          title: string;
+          status: string;
+          date: string;
+          reminders: { fireDate: string; text: string }[];
+        }[];
+      };
+      expect(preview.counts).toMatchObject({ new: 4, excluded: 1, unchanged: 0, invalid: 1 });
+      expect(preview.categories.find((c) => c.key === 'Papier')?.suggestedColor).toBe('blue');
+      expect(preview.entries[0]).toMatchObject({
+        title: 'Abholung Biotonne',
+        date: '2027-01-05',
+        reminders: [{ fireDate: '2027-01-04', text: 'Biotonne rausstellen' }],
+      });
+      // Die Vorschau schreibt nichts
+      const range = '/events?from=2027-01-01T00:00:00Z&to=2027-04-01T00:00:00Z';
+      type Ev = {
+        id: string;
+        title: string;
+        allDay: boolean;
+        color: string | null;
+        source: string;
+      };
+      const imported = async () => (await get<Ev[]>(range)).filter((e) => e.source === 'import');
+      expect(await imported()).toEqual([]);
+
+      const first = (await (await send('POST', '/import/ics', config)).json()) as Record<
+        string,
+        number
+      >;
+      expect(first).toMatchObject({ created: 4, updated: 0, skipped: 1 });
+      const events = await imported();
+      expect(events).toHaveLength(4);
+      expect(events.every((e) => e.allDay && e.source === 'import')).toBe(true);
+      expect(events.find((e) => e.title === 'Abholung Biotonne')?.color).toBe('brown');
+      const bio = events.find((e) => e.title === 'Abholung Biotonne')!;
+      const [bioReminder] = await get<Reminder[]>(`/reminders?eventId=${bio.id}`);
+      expect(bioReminder).toMatchObject({
+        text: 'Biotonne rausstellen',
+        fireDate: '2027-01-04',
+        fireMinute: 18 * 60,
+      });
+
+      // Gleiche Datei noch einmal: nichts doppelt
+      const again = (await (await send('POST', '/import/ics', config)).json()) as Record<
+        string,
+        number
+      >;
+      expect(again).toMatchObject({ created: 0, updated: 0, unchanged: 4 });
+      expect(await imported()).toHaveLength(4);
+
+      // Geänderter Eintrag wird erkannt und nach Bestätigung aktualisiert; Erinnerung wandert mit
+      const changed = {
+        ...config,
+        content: content
+          .replace('DTSTART;VALUE=DATE:20270108', 'DTSTART;VALUE=DATE:20270109')
+          .replace('Altpapier', 'Altpapier (Blaue Tonne)'),
+      };
+      const changedPreview = (await (
+        await send('POST', '/import/ics/preview', changed)
+      ).json()) as {
+        counts: Record<string, number>;
+      };
+      expect(changedPreview.counts).toMatchObject({ changed: 1, unchanged: 3 });
+      const updated = (await (await send('POST', '/import/ics', changed)).json()) as Record<
+        string,
+        number
+      >;
+      expect(updated).toMatchObject({ created: 0, updated: 1, unchanged: 3 });
+      const titles = (await imported()).map((e) => e.title);
+      expect(titles).toContain('Altpapier (Blaue Tonne)');
+      expect(titles).toHaveLength(4);
+
+      // Anderer Haushalt: eigener, getrennter Import
+      const foreignPreview = (await (
+        await send('POST', '/import/ics/preview', config, foreign)
+      ).json()) as {
+        counts: Record<string, number>;
+      };
+      expect(foreignPreview.counts.new).toBe(4);
+
+      // Nur Aufgabe: fällig am Tag, ohne Termin; Termin + Aufgabe: Aufgabe mit Termin
+      type Task = { title: string; dueDate: string | null; slots: { plannedDate: string }[] };
+      const asTasks = await send('POST', '/import/ics', { ...config, target: 'task' }, foreign);
+      expect(((await asTasks.json()) as Record<string, number>).created).toBe(4);
+      const foreignBio = (await get<Task[]>('/todos', foreign)).find(
+        (t) => t.title === 'Abholung Biotonne',
+      );
+      expect(foreignBio).toMatchObject({ dueDate: '2027-01-05', slots: [] });
+      const asBoth = await send('POST', '/import/ics', { ...config, target: 'both' });
+      expect(((await asBoth.json()) as Record<string, number>).created).toBe(4);
+      const bothBio = (await get<Task[]>('/todos')).find((t) => t.title === 'Abholung Biotonne');
+      expect(bothBio).toMatchObject({ slots: [{ plannedDate: '2027-01-05' }] });
+
+      const sources = await get<{ name: string; events: number }[]>('/import/sources');
+      expect(sources).toEqual([expect.objectContaining({ name: 'Müllabfuhr', events: 4 })]);
+    });
+
+    it('übernimmt Erinnerungen alter Art und hält Bestätigt und Erledigt getrennt', async () => {
+      const todo = (await (
+        await send('POST', '/todos', { title: 'Biotonne', kind: 'REMINDER', dueDate: '2027-03-01' })
+      ).json()) as { id: string };
+      const added = await send('POST', '/reminders', {
+        kind: 'RELATIVE',
+        offsetDays: 0,
+        todoId: todo.id,
+      });
+      expect(added.status).toBe(201);
+      const reminder = (await added.json()) as Reminder;
+      expect(reminder).toMatchObject({
+        fireDate: '2027-03-01',
+        anchor: { type: 'task', title: 'Biotonne' },
+      });
+      await send('POST', `/reminders/${reminder.id}/acknowledge`, { acknowledged: true });
+      const after = await get<{ id: string; done: boolean }[]>('/todos');
+      expect(after.find((t) => t.id === todo.id)?.done).toBe(false);
+    });
+  });
+
+  describe('KI-Assistent', () => {
+    type Reply = {
+      reply: string;
+      available: boolean;
+      status: string;
+      actions: { tool: string; label: string; ok: boolean }[];
+      invalidate: string[];
+    };
+    type Todo = {
+      id: string;
+      title: string;
+      source: string;
+      assigneeIds: string[];
+      slots: { plannedDate: string; startMinute: number | null }[];
+    };
+    const get = async <T>(path: string, cookie = ownerCookie) =>
+      (await (await fetch(`${BASE}${path}`, { headers: { cookie } })).json()) as T;
+    const ask = async (message: string, cookie = ownerCookie) => {
+      const res = await fetch(`${BASE}/ai/chat`, json('POST', { message }, cookie));
+      expect(res.status).toBe(200);
+      return (await res.json()) as Reply;
+    };
+    const berlinDay = (offsetDays: number) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(
+        new Date(Date.now() + offsetDays * 86_400_000),
+      );
+
+    it('schickt strikte Werkzeuge ohne Speicherung und mit Schlüssel nur an OpenAI', async () => {
+      openAiHandler = () => [fakeMessage('Hallo! Wie kann ich helfen?')];
+      openAiRequests.length = 0;
+      const reply = await ask('Hallo');
+      expect(reply).toMatchObject({ available: true, status: 'question', actions: [] });
+      const [request] = openAiRequests;
+      expect(request?.authorization).toBe('Bearer sk-test-nicht-echt');
+      expect(request?.body.store).toBe(false);
+      expect(request?.body.tools.length).toBeGreaterThan(5);
+      expect(request?.body.tools.every((t) => t.strict)).toBe(true);
+      expect(request?.body.instructions).toContain(berlinDay(0));
+      expect(JSON.stringify(reply)).not.toContain('sk-test');
+    });
+
+    it('setzt mehrere Artikel auf die Einkaufsliste', async () => {
+      openAiHandler = (body) => {
+        const outputs = toolOutputs(body);
+        if (outputs.length === 0) return [fakeCall('list_shopping_lists', {}, 'lists')];
+        if (outputs.length === 1) {
+          const lists = outputs[0]!['lists'] as { id: string }[];
+          return [
+            fakeCall(
+              'add_shopping_items',
+              {
+                list_id: lists[0]!.id,
+                items: [
+                  { name: 'Milch', quantity: '2 l' },
+                  { name: 'Butter', quantity: null },
+                  { name: 'Brot', quantity: null },
+                ],
+              },
+              'add',
+            ),
+          ];
+        }
+        return [fakeMessage('Milch, Butter und Brot stehen auf der Einkaufsliste.')];
+      };
+      const reply = await ask('Setze Milch, Butter und Brot auf die Einkaufsliste.');
+      expect(reply.status).toBe('done');
+      expect(reply.actions).toEqual([
+        expect.objectContaining({ tool: 'add_shopping_items', ok: true }),
+      ]);
+      expect(reply.invalidate).toContain('shopping');
+      const [list] = await get<{ id: string }[]>('/shopping/lists');
+      const items = await get<{ name: string; quantity: string | null }[]>(
+        `/shopping?list=${list!.id}`,
+      );
+      expect(items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Milch', quantity: '2 l' }),
+          expect.objectContaining({ name: 'Butter' }),
+          expect.objectContaining({ name: 'Brot' }),
+        ]),
+      );
+    });
+
+    it('legt eine Aufgabe für morgen an und führt doppelte Aufrufe nur einmal aus', async () => {
+      const args = {
+        title: 'Wohnzimmer aufräumen',
+        notes: null,
+        people: ['ich'],
+        date: berlinDay(1),
+        start_time: null,
+        duration_minutes: null,
+        due_date: null,
+      };
+      openAiHandler = (body) =>
+        toolOutputs(body).length === 0
+          ? [fakeCall('create_task', args, 'a'), fakeCall('create_task', args, 'b')]
+          : [fakeMessage('Erledigt: Wohnzimmer aufräumen steht für morgen bei dir.')];
+      const reply = await ask(
+        'Erstelle für morgen eine Aufgabe, dass ich das Wohnzimmer aufräumen muss.',
+      );
+      expect(reply.status).toBe('done');
+      expect(reply.invalidate).toEqual(expect.arrayContaining(['todos', 'events']));
+      const me = await get<{ user: { id: string } }>('/auth/me');
+      const tasks = (await get<Todo[]>('/todos')).filter((t) => t.title === 'Wohnzimmer aufräumen');
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]).toMatchObject({
+        source: 'AI',
+        assigneeIds: [me.user.id],
+        slots: [expect.objectContaining({ plannedDate: berlinDay(1), startMinute: null })],
+      });
+    });
+
+    it('lehnt ungültige Parameter und fremde Daten ab, ohne etwas anzulegen', async () => {
+      // Aufgabe in einem anderen Haushalt
+      const login = await fetch(
+        `${BASE}/auth/login`,
+        json('POST', { email: 'alex@example.test', password: 'ein-langes-passwort' }),
+      );
+      const foreign = sessionCookie(login);
+      await fetch(`${BASE}/household/new`, json('POST', { name: 'KI-Fremdhaushalt' }, foreign));
+      const foreignTask = (await (
+        await fetch(`${BASE}/todos`, json('POST', { title: 'Fremde Aufgabe' }, foreign))
+      ).json()) as Todo;
+
+      let seen: Record<string, unknown>[] = [];
+      openAiHandler = (body) => {
+        const outputs = toolOutputs(body);
+        if (outputs.length === 0) {
+          return [
+            fakeCall(
+              'create_task',
+              {
+                title: 'Ungültig geplant',
+                notes: null,
+                people: null,
+                date: 'morgen',
+                start_time: null,
+                duration_minutes: null,
+                due_date: null,
+              },
+              'bad',
+            ),
+            fakeCall(
+              'schedule_task',
+              {
+                task_id: foreignTask.id,
+                date: berlinDay(2),
+                start_time: '10:00',
+                duration_minutes: 60,
+                mode: 'replace',
+              },
+              'foreign',
+            ),
+            fakeCall('assign_task', { task_id: foreignTask.id, people: ['Unbekannt'] }, 'who'),
+          ];
+        }
+        seen = outputs;
+        return [fakeMessage('Das hat leider nicht geklappt.')];
+      };
+      const reply = await ask('Mach mal was Ungültiges');
+      expect(reply.status).toBe('answer');
+      expect(reply.actions.map((a) => a.ok)).toEqual([false, false, false]);
+      expect(reply.invalidate).toEqual([]);
+      expect(seen.every((o) => typeof o['error'] === 'string')).toBe(true);
+      expect((await get<Todo[]>('/todos')).some((t) => t.title === 'Ungültig geplant')).toBe(false);
+      const after = (await get<Todo[]>('/todos', foreign)).find((t) => t.id === foreignTask.id);
+      expect(after?.slots).toEqual([]);
+    });
   });
 
   it('meldet ab und macht die Sitzung ungültig', async () => {

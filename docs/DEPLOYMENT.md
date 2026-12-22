@@ -111,9 +111,10 @@ mit HTTPS betreiben und Port 8000 in der Firewall wieder schließen.
    | `BACKUP_KEEP_DAYS`                                                                        | optional, Standard `14`                                                       |
    | `APP_TIMEZONE`                                                                            | optional, Standard `Europe/Berlin`                                            |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL`, `TOKEN_ENCRYPTION_KEY` | optional, für Google Kalender, siehe [GOOGLE-KALENDER.md](GOOGLE-KALENDER.md) |
-   | `OPENAI_API_KEY`                                                                          | optional, für die KI (Phase 5)                                                |
+   | `OPENAI_API_KEY`                                                                          | optional, KI-Assistent (siehe [KI.md](KI.md)); ohne läuft die App ohne KI     |
+   | `OPENAI_MODEL`                                                                            | optional, Standard `gpt-6-luna`                                               |
 
-   Das Passwort zusätzlich im Passwortmanager ablegen – ohne es sind Backups schwer nutzbar.
+Das Passwort zusätzlich im Passwortmanager ablegen – ohne es sind Backups schwer nutzbar.
 
 5. **Automatisches Deployment von Coolify ausschalten** (Option „Auto Deploy“ deaktivieren).
    Sonst würde Coolify bei jedem Push sofort deployen, **bevor** die Prüfungen gelaufen sind.

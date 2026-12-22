@@ -30,8 +30,16 @@ export const envSchema = z.object({
   /** Zeitzone für Termine, die zu Google übertragen werden */
   APP_TIMEZONE: z.string().default('Europe/Berlin'),
 
-  /** KI (optional). Ohne Schlüssel antwortet die KI-Leiste mit einem Hinweis. */
+  /** KI (optional). Ohne Schlüssel antwortet die KI-Leiste mit einem Hinweis. Nur zur Laufzeit. */
   OPENAI_API_KEY: z.string().min(1).optional(),
+  /** Modell für den Assistenten, jederzeit austauschbar (siehe docs/KI.md) */
+  OPENAI_MODEL: z.string().min(1).default('gpt-6-luna'),
+  /** Optional: none | low | medium | high … – nur setzen, wenn das Modell es unterstützt */
+  OPENAI_REASONING_EFFORT: z
+    .enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+    .optional(),
+  /** Optional: andere Adresse der OpenAI-kompatiblen API (z. B. Tests mit nachgebildetem Dienst) */
+  OPENAI_BASE_URL: z.url().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

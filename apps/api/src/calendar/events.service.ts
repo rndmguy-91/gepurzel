@@ -3,14 +3,18 @@ import {
   calendarEventInputSchema,
   type CalendarEventDto,
   type CalendarEventInput,
+  type TodoColor,
 } from '@gepurzel/shared';
 import { assertHouseholdMembers } from '../common/household-members';
 import type { EventFields } from '../google/google-api';
 import { GoogleService } from '../google/google.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { RemindersService } from '../reminders/reminders.service';
 
 type EventRow = {
   id: string;
+  color: string | null;
+  importSourceId: string | null;
   title: string;
   notes: string | null;
   location: string | null;
@@ -31,7 +35,8 @@ export function toEventDto(row: EventRow): CalendarEventDto {
     endsAt: row.endsAt.toISOString(),
     allDay: row.allDay,
     participantIds: row.participantIds,
-    source: row.googleEventId ? 'google' : 'local',
+    source: row.googleEventId ? 'google' : row.importSourceId ? 'import' : 'local',
+    color: row.color as TodoColor | null,
   };
 }
 
@@ -42,6 +47,7 @@ export class EventsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly google: GoogleService,
+    private readonly reminders: RemindersService,
   ) {}
 
   async list(householdId: string, from: Date, to: Date): Promise<CalendarEventDto[]> {
@@ -73,14 +79,27 @@ export class EventsService {
     await assertHouseholdMembers(this.prisma, householdId, input.participantIds);
     const fields = this.fields(input);
     const link = input.syncToGoogle ? await this.google.pushCreate(userId, fields) : null;
-    const row = await this.prisma.calendarEvent.create({
-      data: {
-        ...fields,
-        householdId,
-        participantIds: input.participantIds,
-        createdById: userId,
-        ...(link ?? {}),
-      },
+    const row = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.calendarEvent.create({
+        data: {
+          ...fields,
+          householdId,
+          participantIds: input.participantIds,
+          color: input.color ?? null,
+          createdById: userId,
+          ...(link ?? {}),
+        },
+      });
+      if (input.reminders?.length) {
+        await this.reminders.replace(
+          tx,
+          householdId,
+          userId,
+          { eventId: created.id },
+          input.reminders,
+        );
+      }
+      return created;
     });
     return toEventDto(row);
   }
@@ -93,6 +112,7 @@ export class EventsService {
 
   async update(
     householdId: string,
+    userId: string,
     id: string,
     raw: CalendarEventInput,
   ): Promise<CalendarEventDto> {
@@ -103,9 +123,22 @@ export class EventsService {
     if (existing.googleConnectionId && existing.googleEventId) {
       await this.google.pushUpdate(existing.googleConnectionId, existing.googleEventId, fields);
     }
-    const row = await this.prisma.calendarEvent.update({
-      where: { id },
-      data: { ...fields, participantIds: input.participantIds },
+    const row = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.calendarEvent.update({
+        where: { id },
+        data: {
+          ...fields,
+          participantIds: input.participantIds,
+          ...(input.color !== undefined ? { color: input.color } : {}),
+        },
+      });
+      // Erinnerungen ersetzen, wenn mitgeschickt; sonst nur mit dem Termin mitwandern lassen
+      if (input.reminders) {
+        await this.reminders.replace(tx, householdId, userId, { eventId: id }, input.reminders);
+      } else {
+        await this.reminders.recompute(tx, { eventId: id });
+      }
+      return updated;
     });
     return toEventDto(row);
   }

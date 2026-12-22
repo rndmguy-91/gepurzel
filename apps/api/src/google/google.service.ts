@@ -9,6 +9,7 @@ import type { GoogleStatus } from '@gepurzel/shared';
 import { InjectConfig } from '../config/config.module';
 import { isGoogleConfigured, type Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
+import { RemindersService } from '../reminders/reminders.service';
 import {
   buildAuthUrl,
   deleteEvent,
@@ -51,6 +52,7 @@ export class GoogleService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     @InjectConfig() private readonly config: Env,
+    private readonly reminders: RemindersService,
   ) {}
 
   get configured(): boolean {
@@ -192,6 +194,10 @@ export class GoogleService implements OnModuleInit, OnModuleDestroy {
           update: fields,
         });
       }
+      // Erinnerungen wandern mit verschobenen Terminen mit
+      await this.reminders.recompute(this.prisma, {
+        event: { googleConnectionId: connection.id },
+      });
       // In Google gelöschte Termine auch hier entfernen
       await this.prisma.calendarEvent.deleteMany({
         where: {

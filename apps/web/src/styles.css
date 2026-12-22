@@ -1891,6 +1891,37 @@ html.keyboard-open .composer {
   margin-top: 0;
 }
 
+/*
+ * Kopfleiste (Chips, Bereichs-Icon, Plus) bleibt auf jeder Seite oben stehen: weißer
+ * Hintergrund bis unter die Statusleiste, darunter ein weicher Übergang, damit Inhalt
+ * darunter verschwindet statt hart abgeschnitten zu werden. Im Kalender trägt der feste
+ * Kalenderkopf die Leiste (.calendar-header).
+ */
+.page > .page-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  margin: calc(-1 * (env(safe-area-inset-top) + var(--padding-page-top)))
+    calc(-1 * var(--padding-page-x)) 0;
+  padding: calc(env(safe-area-inset-top) + var(--padding-page-top)) var(--padding-page-x)
+    var(--space-2);
+  /* Der Hintergrund reicht etwas tiefer, die Abstände zum Inhalt bleiben wie bisher */
+  margin-bottom: calc(-1 * var(--space-2));
+  background: var(--color-bg);
+}
+
+.page > .page-toolbar::after,
+.calendar-header::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: var(--size-header-fade);
+  background: linear-gradient(var(--color-bg), transparent);
+  pointer-events: none;
+}
+
 /* In einer Einkaufsliste: unter der Chip-Reihe der doppelte Kachelabstand (16px) */
 .page-toolbar + .shopping {
   margin-top: calc(2 * var(--gap-sm) - var(--gap-section));
@@ -3382,4 +3413,260 @@ input[autocomplete='off']::-webkit-credentials-auto-fill-button {
   height: 100%;
   opacity: 0;
   cursor: pointer;
+}
+
+/* ---------- Erinnerungen (components/ReminderEditor) ---------- */
+.reminder-editor {
+  display: grid;
+  gap: var(--gap-sm);
+}
+
+.reminder-editor-label {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.reminder-item {
+  display: grid;
+  gap: var(--gap-sm);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.reminder-item-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.reminder-item-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-item-title {
+  flex: 1;
+  font-weight: var(--font-weight-medium);
+}
+
+.reminder-text {
+  min-height: var(--size-touch);
+  padding: var(--padding-control-y) var(--space-4);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  /* mind. 16px, sonst zoomt iOS beim Antippen hinein */
+  font-size: var(--font-size-md);
+}
+
+.reminder-add {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: var(--size-touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary-ink);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+}
+
+/* Eine einzelne Erinnerung (Dialog im Bereich Erinnerungen): ohne eigenen Rahmen */
+.reminder-editor.single .reminder-item {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* ---------- Planung › Erinnerungen ---------- */
+.reminder-row {
+  gap: var(--gap-sm);
+  padding-right: var(--space-3);
+}
+
+.reminder-row .todo-open {
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-row-icon {
+  color: var(--color-text-subtle);
+}
+
+/* Zur Kenntnis genommen: zurückhaltend, aber nicht durchgestrichen (nichts ist erledigt) */
+.reminder-row.done .todo-title,
+.reminder-row.done .todo-meta {
+  color: var(--color-text-subtle);
+}
+
+/* ---------- Datenimport (Einstellungen › Haushalt verwalten) ---------- */
+.import-settings,
+.import-page .section {
+  display: grid;
+  gap: var(--gap-md);
+}
+
+.import-categories {
+  display: grid;
+  gap: var(--gap-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-category {
+  display: grid;
+  gap: var(--gap-sm);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.import-category.off {
+  color: var(--color-text-subtle);
+}
+
+.import-category small {
+  color: var(--color-text-muted);
+}
+
+.import-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-xs);
+}
+
+.import-counts [data-status='new'],
+.import-counts [data-status='changed'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-ink);
+}
+
+.import-problems {
+  display: grid;
+  gap: var(--gap-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.import-problems li {
+  display: flex;
+  gap: var(--gap-sm);
+}
+
+.import-entry {
+  gap: var(--gap-sm);
+}
+
+.import-entry .list-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-entry-date {
+  display: grid;
+  min-width: 4.5rem;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.import-entry-date small {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+/* Nichts zu tun (vorhanden, vergangen, ausgelassen): zurückhaltend */
+.import-entry.unchanged,
+.import-entry.past,
+.import-entry.excluded {
+  color: var(--color-text-subtle);
+}
+
+/* Einträge mit Farbe (z. B. importierte Müllabfuhr): Farbe trägt Information */
+.calendar-event[data-color],
+.event-chip[data-color],
+.mini-event[data-color] {
+  border-left-color: var(--tag-fg);
+  background: var(--tag-bg);
+  color: var(--tag-fg);
+}
+
+/* Erledigte Aufgabe: Karte bleibt sichtbar, abgehakt und zurückhaltend */
+.reminder-card.done .reminder-body {
+  opacity: 0.6;
+}
+
+.reminder-card.done .reminder-body strong {
+  text-decoration: line-through;
+}
+
+.reminder-card.done .reminder-done {
+  background: currentColor;
+  opacity: 1;
+}
+
+.reminder-card.done .reminder-done svg {
+  color: var(--tag-bg);
+}
+
+/* Antwort des Assistenten: Text, darunter ausgeführte Aktionen */
+.ai-reply-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--gap-sm);
+}
+
+.ai-reply-body p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.ai-actions {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-actions li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-primary-ink);
+}
+
+.ai-actions li[data-ok='false'] {
+  color: var(--color-text-muted);
+}
+
+/* Während der Assistent arbeitet: Funkeln pulsiert */
+.ai-thinking {
+  animation: ai-thinking 1.2s ease-in-out infinite;
+}
+
+@keyframes ai-thinking {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-thinking {
+    animation: none;
+  }
 }

@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router';
 import { CalendarBlankIcon, UsersIcon } from '@phosphor-icons/react';
 import { toAgendaEntries, type CalendarEventDto, type Me, type TodoDto } from '@gepurzel/shared';
 import { DayView, type CalendarColumn } from '../calendar/DayView';
-import { EventSheet } from '../calendar/EventSheet';
 import { eventsByDay } from '../calendar/events';
 import type { CalendarEvent } from '../calendar/layout';
 import { InfiniteScroller } from '../calendar/InfiniteScroller';
@@ -384,13 +383,7 @@ export function CalendarPage({ me }: { me: Me }) {
         Heute
       </button>
 
-      <EventSheet
-        open={sheet !== null}
-        me={me}
-        event={sheet}
-        defaultDay={sheetDay}
-        onClose={() => setSheet(null)}
-      />
+      <TodoSheet open={sheet !== null} event={sheet} onClose={() => setSheet(null)} />
       <TodoSheet
         open={taskSheet.open}
         todo={taskSheet.task}

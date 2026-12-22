@@ -14,6 +14,7 @@ const SECTIONS: SettingsSection[] = [
     value: 'haushalt',
     label: 'Haushalt verwalten',
     icon: HouseLineIcon,
+    children: [{ value: 'import', label: 'Datenimport' }],
     subtitle: (me) => me.household.name,
   },
 ];
@@ -36,7 +37,7 @@ export function SettingsPage() {
         <PageToolbar
           title="Einstellungen"
           icon={GearSixIcon}
-          items={SECTIONS.map(({ value, label }) => ({ value, label }))}
+          items={SECTIONS.map(({ value, label, children }) => ({ value, label, children }))}
           path={path}
           onNavigate={(next) => void navigate(['/einstellungen', ...next].join('/'))}
         />

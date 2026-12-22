@@ -110,6 +110,7 @@ export function DayView({
                     key={event.key}
                     type="button"
                     className={entryClass('event-chip', event)}
+                    data-color={event.color ?? undefined}
                     style={{ gridColumn: `${range[0] + 2} / ${range[1] + 3}` }}
                     onClick={() => onEntryClick?.(event)}
                   >
@@ -186,6 +187,7 @@ export function DayView({
                 <div
                   key={event.key}
                   className={`${entryClass('calendar-event', event)}${preview ? ' dragging' : ''}`}
+                  data-color={event.color ?? undefined}
                   style={style}
                 >
                   <Checkbox
@@ -218,6 +220,7 @@ export function DayView({
                 type="button"
                 key={event.key}
                 className={entryClass('calendar-event', event)}
+                data-color={event.color ?? undefined}
                 onClick={() => onEntryClick?.(event)}
                 style={style}
               >

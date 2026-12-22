@@ -10,6 +10,7 @@ import { SetupPage } from './pages/SetupPage';
 import { CalendarPage } from './planning/CalendarPage';
 import { PlanningIndex, PlanningPage } from './planning/PlanningPage';
 import { ProjectPage, ProjectsPage } from './planning/ProjectsPage';
+import { ImportPage } from './pages/ImportPage';
 import { TasksPage } from './planning/TasksPage';
 import { ShoppingListsPage } from './shopping/ShoppingListsPage';
 import { ShoppingPage } from './shopping/ShoppingPage';
@@ -84,6 +85,7 @@ export function App() {
           <Route path="profil" element={<ProfilePage me={me.data} />} />
           <Route path="emoji" element={<Navigate to="/einstellungen/profil" replace />} />
           <Route path="haushalt" element={<HouseholdAdminPage me={me.data} />} />
+          <Route path="haushalt/import" element={<ImportPage />} />
         </Route>
         <Route path="kalender" element={<LegacyRedirect />} />
         <Route path="todos" element={<LegacyRedirect />} />

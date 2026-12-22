@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import {
+  CaretRightIcon,
   CheckIcon,
   EyedropperIcon,
+  FileArrowUpIcon,
   HouseIcon,
   KeyIcon,
   PlusIcon,
@@ -88,6 +91,22 @@ export function HouseholdAdminPage({ me }: { me: Me }) {
           ))}
         </ul>
         {me.household.role === 'OWNER' && <AddMemberForm />}
+      </section>
+
+      <section className="section">
+        <h2 className="section-title">Daten</h2>
+        <ul className="list">
+          <li>
+            <Link to="import" className="list-row overview-row">
+              <FileArrowUpIcon className="icon-md" aria-hidden />
+              <span className="overview-text">
+                <strong>Datenimport</strong>
+                <span>Kalenderdateien (ICS), z. B. Müllabfuhr</span>
+              </span>
+              <CaretRightIcon className="icon-sm" aria-hidden />
+            </Link>
+          </li>
+        </ul>
       </section>
     </div>
   );

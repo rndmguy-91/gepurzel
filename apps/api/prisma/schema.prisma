@@ -50,6 +50,8 @@ model Household {
   lists       ShoppingList[]
   projects    Project[]
   sessions    Session[]
+  reminders   Reminder[]
+  imports     ImportSource[]
 
   @@map("households")
 }
@@ -100,13 +102,23 @@ model CalendarEvent {
   /// Gesetzt, wenn der Termin aus einem Google Kalender stammt oder dorthin übertragen wurde
   googleConnectionId String?           @db.Uuid
   googleEventId      String?
+  /// Farbmarkierung wie bei Aufgaben (z. B. Mülltonnen): yellow, green, brown, blue, black, red
+  color              String?
+  /// Aus einem Import (z. B. ICS-Datei): Quelle, externe Identität (UID#Wiederholung) und
+  /// Prüfsumme der zuletzt importierten Inhalte, um Änderungen zu erkennen
+  importSourceId     String?           @db.Uuid
+  externalKey        String?
+  externalHash       String?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
   household          Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
   googleConnection   GoogleConnection? @relation(fields: [googleConnectionId], references: [id], onDelete: Cascade)
+  importSource       ImportSource?     @relation(fields: [importSourceId], references: [id], onDelete: SetNull)
   todos              Todo[]
+  reminders          Reminder[]
 
   @@unique([googleConnectionId, googleEventId])
+  @@unique([householdId, externalKey])
   @@index([householdId, startsAt])
   @@map("calendar_events")
 }
@@ -128,34 +140,41 @@ enum TodoSource {
 /// (kein zusätzlicher Termin): Datum ohne Uhrzeit = Aufgabe des Tages, mit Uhrzeit =
 /// Eintrag im Tagesablauf, mit Dauer = Zeitblock für die zuständigen Personen.
 model Todo {
-  id          String         @id @default(uuid()) @db.Uuid
-  householdId String         @db.Uuid
-  title       String
-  notes       String?
+  id             String         @id @default(uuid()) @db.Uuid
+  householdId    String         @db.Uuid
+  title          String
+  notes          String?
   /// Fälligkeit, unabhängig von der Planung (lokaler Kalendertag)
-  dueDate     DateTime?      @db.Date
+  dueDate        DateTime?      @db.Date
   /// Zuständige Personen. Leer = alle im Haushalt. Mehrere = eine gemeinsame Aufgabe.
-  assigneeIds String[]       @default([]) @db.Uuid
-  kind        TodoKind       @default(TASK)
+  assigneeIds    String[]       @default([]) @db.Uuid
+  kind           TodoKind       @default(TASK)
   /// Farbmarkierung, z. B. für Mülltonnen: yellow, green, brown, blue, black, red
-  color       String?
-  source      TodoSource     @default(MANUAL)
+  color          String?
+  source         TodoSource     @default(MANUAL)
   /// Optional: gehört zu diesem Termin (übernimmt dessen Zeit nicht)
-  eventId     String?        @db.Uuid
+  eventId        String?        @db.Uuid
   /// Optional: gehört zu diesem Projekt
-  projectId   String?        @db.Uuid
-  doneAt      DateTime?
+  projectId      String?        @db.Uuid
+  doneAt         DateTime?
   /// Wer die Aufgabe erledigt hat (für alle Zuständigen gemeinsam)
-  doneById    String?        @db.Uuid
-  createdById String?        @db.Uuid
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  event       CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  project     Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  doneById       String?        @db.Uuid
+  createdById    String?        @db.Uuid
+  /// Aus einem Import: siehe CalendarEvent
+  importSourceId String?        @db.Uuid
+  externalKey    String?
+  externalHash   String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  household      Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  event          CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  project        Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  importSource   ImportSource?  @relation(fields: [importSourceId], references: [id], onDelete: SetNull)
   /// Termine der Aufgabe (keiner = nicht eingeplant, mehrere möglich)
-  slots       TodoSlot[]
+  slots          TodoSlot[]
+  reminders      Reminder[]
 
+  @@unique([householdId, externalKey])
   @@index([projectId])
   @@index([householdId, dueDate])
   @@index([eventId])
@@ -165,16 +184,17 @@ model Todo {
 /// Ein Termin einer Aufgabe: Tag, optional Uhrzeit und Dauer. Eine Aufgabe kann mehrere haben.
 /// Die Aufgabe erscheint zu jedem ihrer Termine im Kalender; erledigt gilt für alle.
 model TodoSlot {
-  id              String   @id @default(uuid()) @db.Uuid
-  todoId          String   @db.Uuid
+  id              String     @id @default(uuid()) @db.Uuid
+  todoId          String     @db.Uuid
   /// Lokaler Kalendertag, ohne Zeitzone
-  plannedDate     DateTime @db.Date
+  plannedDate     DateTime   @db.Date
   /// Startzeit in Minuten ab 0 Uhr (lokale Wanduhrzeit). Leer = ganztägig.
   startMinute     Int?
   /// Dauer in Minuten. Nur mit startMinute.
   durationMinutes Int?
-  createdAt       DateTime @default(now())
-  todo            Todo     @relation(fields: [todoId], references: [id], onDelete: Cascade)
+  createdAt       DateTime   @default(now())
+  todo            Todo       @relation(fields: [todoId], references: [id], onDelete: Cascade)
+  reminders       Reminder[]
 
   @@index([todoId])
   @@index([plannedDate])
@@ -294,4 +314,80 @@ model Project {
 
   @@index([householdId])
   @@map("projects")
+}
+
+enum ReminderKind {
+  /// bezogen auf den Zeitpunkt eines Termins, eines Aufgaben-Termins oder einer Fälligkeit;
+  /// wandert mit, wenn sich dieser ändert
+  RELATIVE
+  /// festes Datum, optional mit Uhrzeit
+  ABSOLUTE
+}
+
+/// Erinnerung: an einem Termin, an einer Aufgabe (bei mehreren Terminen an genau einem davon)
+/// oder eigenständig. Der Zeitpunkt (fire*) wird aus der Regel berechnet und gespeichert, damit
+/// Abfragen, Sortierung und später Push-Benachrichtigungen einfach bleiben.
+model Reminder {
+  id               String         @id @default(uuid()) @db.Uuid
+  householdId      String         @db.Uuid
+  eventId          String?        @db.Uuid
+  todoId           String?        @db.Uuid
+  /// Bei Aufgaben: auf welchen ihrer Termine sich eine relative Erinnerung bezieht
+  /// (leer = auf die Fälligkeit)
+  slotId           String?        @db.Uuid
+  kind             ReminderKind
+  /// RELATIVE: so viele Minuten vor Beginn (nur bei Zeitpunkten mit Uhrzeit)
+  offsetMinutes    Int?
+  /// RELATIVE: so viele Tage vor dem Tag, optional zur Uhrzeit atMinute
+  offsetDays       Int?
+  /// ABSOLUTE: fester Tag
+  date             DateTime?      @db.Date
+  /// Uhrzeit in Minuten ab 0 Uhr (lokale Wanduhrzeit); leer = ganzer Tag
+  atMinute         Int?
+  /// Eigener Text; leer = Titel des Termins bzw. der Aufgabe
+  text             String?
+  /// Farbe (z. B. Mülltonne); leer = Farbe des Termins bzw. der Aufgabe
+  color            String?
+  /// Berechneter Zeitpunkt: lokaler Tag, Uhrzeit (leer = ganzer Tag) und Zeitpunkt (bei
+  /// ganztägigen der Tagesbeginn)
+  fireDate         DateTime       @db.Date
+  fireMinute       Int?
+  fireAt           DateTime
+  /// Zur Kenntnis genommen (unabhängig davon, ob Termin oder Aufgabe erledigt sind)
+  acknowledgedAt   DateTime?
+  acknowledgedById String?        @db.Uuid
+  /// Für spätere Push-Benachrichtigungen: wann zuletzt benachrichtigt wurde
+  notifiedAt       DateTime?
+  source           TodoSource     @default(MANUAL)
+  createdById      String?        @db.Uuid
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  household        Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  event            CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  todo             Todo?          @relation(fields: [todoId], references: [id], onDelete: Cascade)
+  slot             TodoSlot?      @relation(fields: [slotId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, fireAt])
+  @@index([eventId])
+  @@index([todoId])
+  @@index([slotId])
+  @@map("reminders")
+}
+
+/// Eine importierte Kalenderquelle (z. B. Müllabfuhrkalender als ICS-Datei)
+model ImportSource {
+  id             String          @id @default(uuid()) @db.Uuid
+  householdId    String          @db.Uuid
+  name           String
+  kind           String          @default("ics")
+  fileName       String?
+  lastImportedAt DateTime        @default(now())
+  createdById    String?         @db.Uuid
+  createdAt      DateTime        @default(now())
+  household      Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  events         CalendarEvent[]
+  todos          Todo[]
+
+  @@index([householdId])
+  @@map("import_sources")
 }

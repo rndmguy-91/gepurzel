@@ -2,16 +2,18 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { CaretRightIcon, PlusIcon } from '@phosphor-icons/react';
 import {
+  activeReminders,
   homeAgenda,
   localIsoDate,
   type CalendarEventDto,
   type Me,
+  type ReminderDto,
   type TodoDto,
 } from '@gepurzel/shared';
-import { EventSheet } from '../calendar/EventSheet';
+import { ReminderSheet } from '../planning/ReminderSheet';
 import { AiBar } from '../components/AiBar';
 import { PageHeader } from '../components/PageHeader';
-import { useEvents, useMembers, useTodos } from '../data/hooks';
+import { useEvents, useMembers, useReminders, useTodos } from '../data/hooks';
 import { ReminderStrip } from '../home/ReminderStrip';
 import { Timeline } from '../home/Timeline';
 import { addDays, startOfDay } from '../lib/dates';
@@ -28,7 +30,7 @@ function greeting(date: Date): string {
 
 /**
  * Startseite als Tagesplanung:
- * - Erinnerungen ganz oben
+ * - fällige Erinnerungen ganz oben (aus allen Quellen, siehe activeReminders)
  * - Tagesablauf: Termine und Aufgaben mit Uhrzeit, chronologisch
  * - Heute noch zu erledigen: Aufgaben des Tages ohne Uhrzeit, heute Fälliges, Verpasstes
  *   und Überfälliges
@@ -42,14 +44,35 @@ export function HomePage({ me }: { me: Me }) {
   const members = useMembers();
   const events = useEvents(today, addDays(today, 1));
   const todos = useTodos();
+  const reminders = useReminders();
   const [taskSheet, setTaskSheet] = useState<{ open: boolean; todo: TodoDto | null }>({
     open: false,
     todo: null,
   });
   const [eventSheet, setEventSheet] = useState<CalendarEventDto | null>(null);
+  const [reminderSheet, setReminderSheet] = useState<ReminderDto | null>(null);
   const openTodo = (todo: TodoDto | null) => setTaskSheet({ open: true, todo });
 
-  const agenda = homeAgenda({ tasks: todos.data ?? [], events: events.data ?? [], now });
+  // Fällige Erinnerungen; Aufgaben, an die sie erinnern, stehen nicht noch einmal darunter
+  const active = activeReminders(reminders.data ?? [], now);
+  const remindedTaskIds = new Set(
+    active.flatMap((r) => (r.anchor.type === 'task' && r.anchor.id ? [r.anchor.id] : [])),
+  );
+  const agenda = homeAgenda({
+    tasks: todos.data ?? [],
+    events: events.data ?? [],
+    now,
+    remindedTaskIds,
+  });
+
+  /** Erinnerung antippen: Aufgabe bzw. Termin öffnen, eine eigenständige selbst */
+  function openReminder(r: ReminderDto) {
+    const task = r.anchor.type === 'task' && todos.data?.find((t) => t.id === r.anchor.id);
+    const event = r.anchor.type === 'event' && events.data?.find((e) => e.id === r.anchor.id);
+    if (task) openTodo(task);
+    else if (event) setEventSheet(event);
+    else setReminderSheet(r);
+  }
   const loaded = todos.isSuccess && events.isSuccess;
 
   return (
@@ -63,7 +86,7 @@ export function HomePage({ me }: { me: Me }) {
         })}
       />
 
-      <ReminderStrip reminders={agenda.reminders} members={members.data} onOpen={openTodo} />
+      <ReminderStrip reminders={active} now={now} onOpen={openReminder} />
 
       <section className="section">
         <div className="section-head">
@@ -153,12 +176,15 @@ export function HomePage({ me }: { me: Me }) {
         }}
         onClose={() => setTaskSheet({ open: false, todo: null })}
       />
-      <EventSheet
+      <TodoSheet
         open={eventSheet !== null}
-        me={me}
         event={eventSheet}
-        defaultDay={today}
         onClose={() => setEventSheet(null)}
+      />
+      <ReminderSheet
+        open={reminderSheet !== null}
+        reminder={reminderSheet}
+        onClose={() => setReminderSheet(null)}
       />
     </main>
   );
