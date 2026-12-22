@@ -1789,9 +1789,12 @@ html.keyboard-open .tabbar {
   display: none;
 }
 
+/* Unterkante = sichtbarer Bereich (über Tastatur und iOS-Formular-Leiste), siehe useKeyboardInset */
 html.keyboard-open .ai-bar,
 html.keyboard-open .composer {
-  bottom: calc(var(--keyboard-inset) + var(--space-2));
+  top: calc(var(--vv-bottom) - var(--space-2));
+  bottom: auto;
+  transform: translate(-50%, -100%);
 }
 
 /* ---------- Eingabe fest unten (Einkauf) ---------- */
@@ -3669,9 +3672,13 @@ input[autocomplete='off']::-webkit-credentials-auto-fill-button {
   overflow: hidden;
 }
 
+/* Bei offener Tastatur füllt der Chat genau den sichtbaren Bereich */
 html.keyboard-open .sheet.chat-sheet {
-  height: calc(92dvh - var(--keyboard-inset));
-  margin-bottom: var(--keyboard-inset);
+  top: calc(var(--vv-top) + var(--space-6));
+  bottom: auto;
+  height: calc(var(--vv-height) - var(--space-6));
+  max-height: none;
+  margin: 0 auto;
 }
 
 .chat-sheet .sheet-body {

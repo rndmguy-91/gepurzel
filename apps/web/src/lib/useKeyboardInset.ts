@@ -14,6 +14,12 @@ const KEYBOARD_MIN = 80;
  * - Als installierte App (Home-Bildschirm) schrumpft oft die ganze Seite. Fixierte Leisten
  *   wandern dann von selbst über die Tastatur – auch die Tab-Leiste. `--keyboard-inset`
  *   bleibt 0, erkannt wird die Tastatur an der kleineren Höhe gegenüber der vollen Höhe.
+ *
+ * Weil beides je nach iOS-Version unterschiedlich (und teils fehlerhaft) gemeldet wird,
+ * richten sich Leisten bei offener Tastatur nicht nach dem unteren Seitenrand, sondern
+ * direkt nach dem sichtbaren Bereich: `--vv-top` und `--vv-bottom` (in Seitenkoordinaten,
+ * wie `position: fixed`) und `--vv-height`. So liegt nichts hinter der Tastatur oder der
+ * Formular-Leiste von iOS darüber.
  */
 export function useKeyboardInset(): void {
   useEffect(() => {
@@ -47,6 +53,12 @@ export function useKeyboardInset(): void {
         '--keyboard-inset',
         `${open && overlay > KEYBOARD_MIN ? Math.round(overlay) : 0}px`,
       );
+      root.style.setProperty('--vv-top', `${Math.round(viewport.offsetTop)}px`);
+      root.style.setProperty(
+        '--vv-bottom',
+        `${Math.round(viewport.offsetTop + viewport.height)}px`,
+      );
+      root.style.setProperty('--vv-height', `${Math.round(viewport.height)}px`);
       root.classList.toggle('keyboard-open', open);
     };
 
