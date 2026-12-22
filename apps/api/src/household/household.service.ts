@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   createHouseholdSchema,
@@ -29,6 +30,7 @@ export class HouseholdService {
       id: m.user.id,
       email: m.user.email,
       displayName: m.user.displayName,
+      emoji: m.user.emoji,
       role: m.role,
     }));
   }
@@ -52,6 +54,7 @@ export class HouseholdService {
         id: existing.id,
         email: existing.email,
         displayName: existing.displayName,
+        emoji: existing.emoji,
         role: input.role,
       };
     }
@@ -68,7 +71,13 @@ export class HouseholdService {
           memberships: { create: { householdId, role: input.role } },
         },
       });
-      return { id: user.id, email: user.email, displayName: user.displayName, role: input.role };
+      return {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        emoji: user.emoji,
+        role: input.role,
+      };
     } catch (error) {
       if (AuthService.isUniqueViolation(error)) {
         throw new ConflictException('Diese E-Mail-Adresse wird bereits verwendet');
@@ -98,6 +107,40 @@ export class HouseholdService {
         data: { name: input.name, memberships: { create: { userId, role: 'OWNER' } } },
       });
       await tx.session.update({ where: { id: sessionId }, data: { householdId: household.id } });
+    });
+  }
+
+  /**
+   * Einen Haushalt verlassen. Nicht möglich, wenn es der letzte eigene Haushalt ist (sonst
+   * wäre die Person ohne Haushalt), wenn sonst niemand mehr dabei wäre (die Daten blieben
+   * verwaist) oder wenn sonst niemand den Haushalt verwaltet.
+   */
+  async leaveHousehold(userId: string, householdId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const memberships = await tx.membership.findMany({ where: { userId } });
+      const membership = memberships.find((m) => m.householdId === householdId);
+      if (!membership) throw new NotFoundException('Du gehörst nicht zu diesem Haushalt');
+      if (memberships.length === 1) {
+        throw new BadRequestException(
+          'Das ist dein einziger Haushalt. Lege vorher einen neuen an oder lass dich einladen.',
+        );
+      }
+      const others = await tx.membership.findMany({
+        where: { householdId, userId: { not: userId } },
+      });
+      if (others.length === 0) {
+        throw new BadRequestException(
+          'Du bist die einzige Person in diesem Haushalt. Er kann nicht verlassen werden.',
+        );
+      }
+      if (membership.role === 'OWNER' && !others.some((m) => m.role === 'OWNER')) {
+        throw new BadRequestException(
+          'Du verwaltest diesen Haushalt als Einzige(r). Er braucht weiterhin jemanden, der ihn verwaltet.',
+        );
+      }
+      await tx.membership.delete({ where: { userId_householdId: { userId, householdId } } });
+      // Sitzungen, die gerade in diesem Haushalt sind, fallen auf den ersten Haushalt zurück
+      await tx.session.updateMany({ where: { userId, householdId }, data: { householdId: null } });
     });
   }
 }

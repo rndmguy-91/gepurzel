@@ -1,52 +1,61 @@
 import { useState } from 'react';
-import { PlusIcon } from '@phosphor-icons/react';
-import type { Me, TodoDto } from '@gepurzel/shared';
+import { Link } from 'react-router';
+import { CaretRightIcon, PlusIcon } from '@phosphor-icons/react';
+import {
+  homeAgenda,
+  localIsoDate,
+  type CalendarEventDto,
+  type Me,
+  type TodoDto,
+} from '@gepurzel/shared';
+import { EventSheet } from '../calendar/EventSheet';
 import { AiBar } from '../components/AiBar';
 import { PageHeader } from '../components/PageHeader';
-import { useEvents, useMembers, useTodoSuggestions, useTodos } from '../data/hooks';
+import { useEvents, useMembers, useTodos } from '../data/hooks';
 import { ReminderStrip } from '../home/ReminderStrip';
-import { TodayEvents } from '../home/TodayEvents';
-import { addDays, startOfDay, toIsoDate } from '../lib/dates';
+import { Timeline } from '../home/Timeline';
+import { addDays, startOfDay } from '../lib/dates';
+import { useNow } from '../lib/useNow';
 import { TodoRow } from '../todos/TodoRow';
 import { TodoSheet } from '../todos/TodoSheet';
 
-/** Unter dieser Zahl offener To-dos für heute schlägt Home weitere vor. */
-const SUGGEST_BELOW = 3;
-
-function greeting(date = new Date()): string {
+function greeting(date: Date): string {
   const hour = date.getHours();
   if (hour < 11) return 'Guten Morgen';
   if (hour < 18) return 'Hallo';
   return 'Guten Abend';
 }
 
+/**
+ * Startseite als Tagesplanung:
+ * - Erinnerungen ganz oben
+ * - Tagesablauf: Termine und Aufgaben mit Uhrzeit, chronologisch
+ * - Heute noch zu erledigen: Aufgaben des Tages ohne Uhrzeit, heute Fälliges, Verpasstes
+ *   und Überfälliges
+ * - ein Link zu allen weiteren offenen Aufgaben
+ * Jede Aufgabe steht dabei genau einmal (Einordnung in @gepurzel/shared: homeAgenda).
+ */
 export function HomePage({ me }: { me: Me }) {
-  const today = startOfDay(new Date());
-  const todayIso = toIsoDate(today);
+  // jede Minute neu: Laufendes, Verpasstes und der Tageswechsel aktualisieren sich von selbst
+  const now = useNow();
+  const today = startOfDay(now);
   const members = useMembers();
   const events = useEvents(today, addDays(today, 1));
   const todos = useTodos();
-  const [sheet, setSheet] = useState<{ open: boolean; todo: TodoDto | null }>({
+  const [taskSheet, setTaskSheet] = useState<{ open: boolean; todo: TodoDto | null }>({
     open: false,
     todo: null,
   });
-  const openTodo = (todo: TodoDto | null) => setSheet({ open: true, todo });
+  const [eventSheet, setEventSheet] = useState<CalendarEventDto | null>(null);
+  const openTodo = (todo: TodoDto | null) => setTaskSheet({ open: true, todo });
 
-  const all = todos.data ?? [];
-  const dueToday = (t: TodoDto) => t.dueDate !== null && t.dueDate <= todayIso;
-  const reminders = all.filter((t) => t.kind === 'REMINDER' && !t.done && dueToday(t));
-  const todayTodos = all.filter(
-    (t) =>
-      t.kind === 'TASK' &&
-      ((!t.done && dueToday(t)) || (t.done && t.doneAt?.slice(0, 10) === todayIso)),
-  );
-  const openCount = todayTodos.filter((t) => !t.done).length;
-  const suggestions = useTodoSuggestions(todayIso, todos.isSuccess && openCount < SUGGEST_BELOW);
+  const agenda = homeAgenda({ tasks: todos.data ?? [], events: events.data ?? [], now });
+  const loaded = todos.isSuccess && events.isSuccess;
 
   return (
     <main className="page has-floating-ai">
       <PageHeader
-        title={`${greeting()}, ${me.user.displayName}`}
+        title={`${greeting(now)}, ${me.user.displayName}`}
         subtitle={today.toLocaleDateString('de-DE', {
           weekday: 'long',
           day: 'numeric',
@@ -54,50 +63,102 @@ export function HomePage({ me }: { me: Me }) {
         })}
       />
 
-      <ReminderStrip reminders={reminders} members={members.data} onOpen={openTodo} />
-
-      {members.data && <TodayEvents me={me} members={members.data} events={events.data ?? []} />}
+      <ReminderStrip reminders={agenda.reminders} members={members.data} onOpen={openTodo} />
 
       <section className="section">
         <div className="section-head">
-          <h2 className="section-title">To-dos heute</h2>
+          <h2 className="section-title">Tagesablauf</h2>
+          <Link to="/planung/kalender?modus=geteilt" className="section-link">
+            Kalender <CaretRightIcon className="icon-sm" aria-hidden />
+          </Link>
+        </div>
+        {agenda.timeline.length > 0 ? (
+          <Timeline
+            items={agenda.timeline}
+            members={members.data}
+            events={events.data ?? []}
+            onOpenEvent={setEventSheet}
+            onOpenTask={openTodo}
+          />
+        ) : (
+          loaded && <p className="card empty-card">Heute steht nichts mehr an.</p>
+        )}
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h2 className="section-title">Heute noch zu erledigen</h2>
           <button type="button" className="section-link" onClick={() => openTodo(null)}>
             <PlusIcon className="icon-sm" aria-hidden /> Neu
           </button>
         </div>
-        {todayTodos.length > 0 ? (
+        {agenda.today.length > 0 ? (
           <ul className="list">
-            {todayTodos.map((todo) => (
-              <li key={todo.id}>
-                <TodoRow todo={todo} members={members.data} onOpen={openTodo} />
+            {agenda.today.map(({ task, reason }) => (
+              <li key={task.id}>
+                <TodoRow
+                  todo={task}
+                  members={members.data}
+                  onOpen={openTodo}
+                  reason={reason}
+                  quickActions={reason === 'missed' || reason === 'overdue'}
+                />
               </li>
             ))}
           </ul>
         ) : (
-          todos.isSuccess && <p className="muted">Für heute ist nichts geplant.</p>
+          loaded && <p className="card empty-card">Für heute ist nichts mehr offen.</p>
         )}
       </section>
 
-      {openCount < SUGGEST_BELOW && (suggestions.data?.length ?? 0) > 0 && (
+      {agenda.moreOpen > 0 && (
         <section className="section">
-          <h2 className="section-title">Vorschläge</h2>
-          <ul className="list">
-            {suggestions.data?.map(({ todo, reason }) => (
-              <li key={todo.id}>
-                <TodoRow todo={todo} members={members.data} onOpen={openTodo} hint={reason} />
-              </li>
-            ))}
-          </ul>
+          <div className="section-head">
+            <h2 className="section-title">Weitere offene Aufgaben</h2>
+            <Link to="/planung/aufgaben" className="section-link">
+              Alle {agenda.moreOpen} <CaretRightIcon className="icon-sm" aria-hidden />
+            </Link>
+          </div>
+          {agenda.more.length > 0 && (
+            <ul className="list">
+              {agenda.more.map((task) => (
+                <li key={task.id}>
+                  <TodoRow todo={task} members={members.data} onOpen={openTodo} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {agenda.more.length === 0 && (
+            // nur später Eingeplantes übrig: ein Hinweis statt einzelner Zeilen
+            <Link to="/planung/aufgaben" className="card more-todos">
+              <span>
+                {agenda.moreOpen === 1
+                  ? '1 Aufgabe für später eingeplant'
+                  : `${agenda.moreOpen} Aufgaben für später eingeplant`}
+              </span>
+              <CaretRightIcon className="icon-sm" aria-hidden />
+            </Link>
+          )}
         </section>
       )}
 
       <AiBar context="home" />
 
       <TodoSheet
-        open={sheet.open}
-        todo={sheet.todo}
-        defaultDate={todayIso}
-        onClose={() => setSheet({ open: false, todo: null })}
+        open={taskSheet.open}
+        todo={taskSheet.todo}
+        // „Neu“ auf der Startseite: für heute eingeplant, ohne Uhrzeit
+        defaults={{
+          schedule: { plannedDate: localIsoDate(now), startMinute: null, durationMinutes: null },
+        }}
+        onClose={() => setTaskSheet({ open: false, todo: null })}
+      />
+      <EventSheet
+        open={eventSheet !== null}
+        me={me}
+        event={eventSheet}
+        defaultDay={today}
+        onClose={() => setEventSheet(null)}
       />
     </main>
   );

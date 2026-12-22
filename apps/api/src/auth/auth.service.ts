@@ -1,5 +1,14 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
-import type { AuthStatus, LoginInput, Me, SetupInput } from '@gepurzel/shared';
+import {
+  changePasswordSchema,
+  updateProfileSchema,
+  type ChangePasswordInput,
+  type AuthStatus,
+  type LoginInput,
+  type Me,
+  type SetupInput,
+  type UpdateProfileInput,
+} from '@gepurzel/shared';
 import { Prisma } from '../generated/prisma/client';
 import { InjectConfig } from '../config/config.module';
 import type { Env } from '../config/env';
@@ -109,6 +118,7 @@ export class AuthService {
         id: session.user.id,
         email: session.user.email,
         displayName: session.user.displayName,
+        emoji: session.user.emoji,
       },
       household: {
         id: membership.household.id,
@@ -121,6 +131,35 @@ export class AuthService {
         role: m.role,
       })),
     };
+  }
+
+  async updateProfile(userId: string, input: UpdateProfileInput): Promise<void> {
+    const { displayName, email, emoji } = updateProfileSchema.parse(input);
+    try {
+      await this.prisma.user.update({ where: { id: userId }, data: { displayName, email, emoji } });
+    } catch (error) {
+      if (AuthService.isUniqueViolation(error)) {
+        throw new ConflictException('Diese E-Mail-Adresse wird bereits verwendet');
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Neues Passwort setzen, wenn das bisherige stimmt. Andere Sitzungen (z. B. ein verlorenes
+   * Handy) werden dabei abgemeldet, die aktuelle bleibt angemeldet.
+   */
+  async changePassword(userId: string, sessionId: string, input: ChangePasswordInput) {
+    const { currentPassword, newPassword } = changePasswordSchema.parse(input);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!(await verifyPassword(user.passwordHash, currentPassword))) {
+      throw new UnauthorizedException('Das bisherige Passwort ist falsch');
+    }
+    const passwordHash = await hashPassword(newPassword);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+      this.prisma.session.deleteMany({ where: { userId, id: { not: sessionId } } }),
+    ]);
   }
 
   toMe(auth: AuthContext): Me {

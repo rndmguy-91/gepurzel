@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import {
   todoInputSchema,
+  todoRangeSchema,
   todoUpdateSchema,
   type TodoDto,
   type TodoInput,
@@ -24,6 +25,8 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { TodosService } from './todos.service';
 
 const suggestionQuery = z.object({ date: z.iso.date({ message: 'Ungültiges Datum' }) });
+const eventQuery = z.object({ eventId: z.uuid('Ungültiger Termin') });
+const projectQuery = z.object({ projectId: z.uuid('Ungültiges Projekt') });
 
 @Controller('todos')
 export class TodosController {
@@ -32,6 +35,32 @@ export class TodosController {
   @Get()
   list(@CurrentAuth() auth: AuthContext): Promise<TodoDto[]> {
     return this.todos.list(auth.household.id);
+  }
+
+  /** Eingeplante Aufgaben für den Kalender: ?from=YYYY-MM-DD&to=YYYY-MM-DD */
+  @Get('scheduled')
+  scheduled(
+    @CurrentAuth() auth: AuthContext,
+    @Query(new ZodValidationPipe(todoRangeSchema)) query: z.infer<typeof todoRangeSchema>,
+  ): Promise<TodoDto[]> {
+    return this.todos.scheduled(auth.household.id, query.from, query.to);
+  }
+
+  /** Aufgaben eines Termins: ?eventId=… */
+  @Get('by-event')
+  byEvent(
+    @CurrentAuth() auth: AuthContext,
+    @Query(new ZodValidationPipe(eventQuery)) query: z.infer<typeof eventQuery>,
+  ): Promise<TodoDto[]> {
+    return this.todos.forEvent(auth.household.id, query.eventId);
+  }
+
+  @Get('by-project')
+  byProject(
+    @CurrentAuth() auth: AuthContext,
+    @Query(new ZodValidationPipe(projectQuery)) query: z.infer<typeof projectQuery>,
+  ) {
+    return this.todos.forProject(auth.household.id, query.projectId);
   }
 
   @Get('suggestions')
@@ -56,7 +85,7 @@ export class TodosController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(todoUpdateSchema)) body: TodoUpdate,
   ): Promise<TodoDto> {
-    return this.todos.update(auth.household.id, id, body);
+    return this.todos.update(auth.household.id, auth.user.id, id, body);
   }
 
   @Delete(':id')

@@ -54,27 +54,28 @@ Regel: In Komponenten nur semantische Tokens verwenden (`--color-*`, `--padding-
 
 Unten eine feste Tab-Leiste (`apps/web/src/components/TabBar.tsx`) mit fünf Bereichen:
 
-| Tab           | Route                                                                    | Inhalt                                      |
-| ------------- | ------------------------------------------------------------------------ | ------------------------------------------- |
-| Home          | `/`                                                                      | Tagesübersicht                              |
-| Kalender      | `/kalender`                                                              | Tagesansicht mit einer Spalte pro Person    |
-| To-dos        | `/todos`                                                                 | Aufgaben                                    |
-| Essen         | `/essen`, `/essen/rezepte`, `/essen/wochenplan`, `/essen/einkauf/:liste` | Startseite, Unterseiten über die Chip-Reihe |
-| Einstellungen | `/einstellungen`                                                         | Konto, Haushalt, Abmelden                   |
+| Tab           | Route                                                                | Inhalt                                         |
+| ------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
+| Heute         | `/`                                                                  | Persönliche Tagesübersicht                     |
+| Planung       | `/planung/kalender`, `/planung/aufgaben`, `/planung/projekte/:id`    | Kalender, Aufgaben, Projekte über Chip-Reihe   |
+| Haushalt      | `/haushalt`, `/haushalt/einkauf/:liste`, `/haushalt/rezepte` …       | Einkaufen, Rezepte, Wochenplan über Chip-Reihe |
+| Einstellungen | `/einstellungen`, `/einstellungen/profil`, `/einstellungen/haushalt` | Profil oben, darunter Haushalt verwalten       |
+
+Alte Adressen (`/kalender`, `/todos`, `/essen/…`, `/mehr/…`) leiten auf die neuen um.
 
 Wunschliste und Freizeit kommen später als weitere Bereiche dazu.
 
-Die **KI-Leiste** (`components/AiBar.tsx`) gibt es nur auf Home: schmal und schwebend über
+Die **KI-Leiste** (`components/AiBar.tsx`) gibt es nur auf Heute: schmal und schwebend über
 der Tab-Leiste (bei offener Tastatur direkt über der Tastatur, `lib/useKeyboardInset.ts`), mit Plus für Bilder, Textfeld und Mikrofon (Web Speech API, braucht HTTPS).
-Neue Einträge legt man mit dem **runden schwarzen Plus** oben rechts an (To-dos, Kalender,
-Essen). Es ist überall derselbe Knopf (`.fab`), so hoch wie die Chips (`--size-fab` =
-`--size-chip`, 36px) mit dem Plus mittig. Bei Essen öffnet es ein Menü: neue Einkaufsliste
-(öffnet sie danach direkt), neues Rezept und Wochenplan (noch ausgegraut, „Kommt bald“);
+Neue Einträge legt man mit dem **runden schwarzen Plus** oben rechts an (Planung, Haushalt). Es ist überall derselbe Knopf (`.fab`), so hoch wie die Chips (`--size-fab` =
+`--size-chip`, 36px) mit dem Plus mittig. Bei Haushalt öffnet es ein Menü: neue Einkaufsliste,
+neues Rezept und Wochenplan (die beiden letzten noch ausgegraut, „Kommt bald“). In Planung
+gibt es nur **ein** Plus für alles; es öffnet direkt den gemeinsamen Dialog (siehe unten).
 Formulare öffnen sich als Bottom Sheet (`components/Sheet.tsx`).
 
 ### Unterseiten im Handy-Layout
 
-Tabs mit Unterbereichen (bisher Essen) nutzen **`components/PageToolbar.tsx`** als erste
+Tabs mit Unterbereichen (Planung, Haushalt, Einstellungen) nutzen **`components/PageToolbar.tsx`** als erste
 Zeile. Das ist der feste Baustein für jede weitere Seite dieser Art:
 
 - **Keine sichtbare Überschrift:** Der aktive Tab unten zeigt schon, wo man ist. Für
@@ -83,12 +84,14 @@ Zeile. Das ist der feste Baustein für jede weitere Seite dieser Art:
   - Oberste Ebene: vorne das Icon des Bereichs, ohne Rahmen, gefüllt und so groß wie der
     aktive Tab unten; danach alle Bereiche als Chips.
   - Nach dem Antippen: statt des Icons ein Zurück-Chip, daneben der gewählte Bereich
-    (schwarz) und rechts dessen Unterbereiche (z. B. Essen › Einkauf › Party). Zurück geht
+    (schwarz) und rechts dessen Unterbereiche (z. B. Haushalt › Einkaufen › Party). Zurück geht
     genau eine Ebene hoch.
   - Die Reihe scrollt seitlich und blendet rechts weich aus, solange dort noch Chips
     verborgen sind.
 - **Rechts ein fester Knopf** (`action`), meist das Plus mit Menü. Er scrollt nicht mit.
-- Der Tab öffnet die zuletzt genutzte Unterseite wieder.
+- **Flache Variante** (`flat`, bei Planung): Icon und alle Bereiche bleiben stehen, der
+  aktive ist schwarz; erst tiefere Ebenen (ein Projekt) zeigen den Zurück-Chip.
+- Der Tab öffnet die zuletzt genutzte Unterseite wieder (Planung beim ersten Mal: Kalender).
 - Auf Tablet und Desktop werden daraus später Einträge in einer Seitenleiste.
 
 Seitenüberschriften beginnen `--padding-page-top` (24px) unter der Statusleiste: Installierte
@@ -97,27 +100,95 @@ heraus nicht abschalten lässt.
 
 Ansichten derselben Daten (z. B. im Kalender) wechselt dagegen ein runder Button neben dem Plus.
 
-## Home
+## Heute (Startseite)
 
-1. **Erinnerungen:** farbige Karten, waagerecht scrollbar (To-dos mit „Wichtige Erinnerung“).
-2. **Termine heute:** eine Spalte pro Person, gemeinsame Termine über beide; der jeweils
-   nächste Termin ist umrandet. Ohne Termine nur ein kurzer Hinweis in der Box.
-3. **To-dos heute**, darunter **Vorschläge**, wenn weniger als drei offen sind.
+Die Startseite folgt der Tagesplanung. Welche Aufgabe wo steht, entscheidet genau eine
+Funktion (`homeAgenda` in `packages/shared/src/agenda.ts`); jede Aufgabe steht nur einmal.
 
-## Essen: Startseite
+1. **Erinnerungen:** farbige Karten, waagerecht scrollbar (Aufgaben mit „Wichtige Erinnerung“).
+2. **Tagesablauf:** heutige Termine und Aufgaben mit Uhrzeit, chronologisch. Aufgaben haben
+   ein Häkchen, Termine ein Kalender-Symbol. Was gerade läuft, steht mit „jetzt“ und
+   schwarzem Balken. Vergangene Termine verschwinden; offene Aufgaben bleiben, auch wenn
+   ihr Zeitraum vorbei ist (als „verpasst“, mit Schnellaktionen).
+3. **Heute noch zu erledigen:** heute eingeplant ohne Uhrzeit, heute fällig, verpasste
+   Planung und Überfälliges. **Überfällig** (Fälligkeit überschritten) steht kräftig mit
+   Warnsymbol, **verpasst** (nur die Planung ist vorbei) kursiv mit Uhr-Symbol. Das
+   Menü „…“ bietet Erledigen, Neu planen, Auf morgen verschieben und Planung entfernen.
+4. **Weitere offene Aufgaben:** höchstens drei ungeplante (nahe Fälligkeit zuerst) und
+   „Alle n“ zu Planung › Aufgaben. Keine Aufgabe steht zweimal.
 
-Ohne gewählten Bereich (`/essen`) zeigt Essen oben das **nächste Gericht** der Woche (bis es
-Rezepte und Wochenplan gibt, ein Hinweis mit Weg zum Wochenplan) und darunter eine
+Personen werden überall über ihre Avatare gezeigt (`AvatarStack`; keine Zuordnung = alle).
+
+## Planung: Kalender, Aufgaben, Projekte
+
+**Ein Dialog für neue Einträge** (`todos/TodoSheet.tsx`, Titel „Neuer Eintrag“) mit zwei
+Kästen (`components/ToggleBox.tsx`): links der Schalter, daneben Titel und Zusammenfassung,
+rechts der Pfeil zum Auf- und Zuklappen (weich animiert, ohne bei „Bewegung reduzieren“).
+
+| Schalter         | Ergebnis                                                      |
+| ---------------- | ------------------------------------------------------------- |
+| nur Aufgabe      | Aufgabe ohne Planung (Aufgaben, nicht im Kalender)            |
+| Aufgabe + Termin | eingeplante Aufgabe, zu jedem Termin im Kalender, mit Häkchen |
+| nur Termin       | reine Termine ohne Häkchen (einer je Termin-Abschnitt)        |
+
+**Termin** (`todos/SchedulePicker.tsx`): je Termin die Felder Datum, Beginn und Ende (gleich
+gestaltet) und „Ganztägig“ (an = am Tag ohne Uhrzeit). Darunter, unter einer Trennlinie,
+„Weiteren Termin hinzufügen“: hängt einen Abschnitt an (einen Tag nach dem letzten, gleiche
+Zeit); ab zwei Terminen hat jeder ein ✕. Ein reiner Termin braucht kein „Wer?“: sichtbar ist
+er im ganzen Haushalt, zugeordnet der Person, die ihn anlegt. **Aufgabe**: Für wen?, Projekt. Darunter
+die Notiz. Fälligkeit, Erinnerung und die Zuordnung zu einem Termin zeigt der Dialog nicht
+mehr; beim Bearbeiten bleiben sie erhalten. Voreinstellung: im Kalender nur „Termin“, sonst
+„Aufgabe“. Derselbe Termin-Kasten steht im „Einplanen“-Sheet einer Aufgabenzeile. Sheets
+scrollen nie seitlich; beim Öffnen hat der Sheet selbst den Fokus, nicht das ✕.
+
+**Voreinstellungen je Ort**, alle änderbar: im Kalender der gezeigte Tag (in Tagesansichten
+mit der nächsten freien Zeit), Tippen auf eine freie Uhrzeit übernimmt Tag und Zeit, in den
+Aufgaben kein Termin, in einem Projekt das Projekt.
+
+**Kalender:** Aufgaben sind hell mit gestricheltem Rand und eigenem Häkchen, Termine gefüllt.
+Aufgaben ziehen (Handy: kurz halten, dann ziehen; Maus: direkt; nur der gezogene Termin ändert sich), Griff unten ändert die
+Dauer, Raster 15 Minuten. Erledigte bleiben sichtbar, blass und durchgestrichen.
+
+**Aufgaben:** oben Ansichten als Chips: Offen (Heute,
+Geplant, Ohne Planung), Meine, Gemeinsam, Heute, Überfällig, Geplant, Ungeplant, Nach
+Projekt, Erledigt; unten fest die Eingabeleiste zum schnellen Anlegen. Jede Zeile hat rechts den Kalender-Knopf: ohne Termin mit Plus (einplanen), mit Terminen
+ohne Plus und mit einem Badge mit ihrer Zahl. Planung und Fälligkeit sind getrennt; Planen verändert nie die Fälligkeit.
+
+**Projekte:** Liste mit Farbe, Fortschrittsbalken („4 von 7 erledigt“), Ziel und Personen;
+abgeschlossene darunter. Im Projekt: Kopf mit Fortschritt und Stift zum Bearbeiten, schnell
+anlegen, offene und erledigte Aufgaben. Löschen eines Projekts lässt seine Aufgaben stehen.
+
+**Termin mit Checkliste:** Im Termin stehen die zugehörigen Aufgaben; jede wird für sich
+geplant, zugeordnet und erledigt. Der Termin übernimmt keine Zeit in die Aufgaben.
+
+**Löschen ist nicht Planung entfernen:** Löschen steht nur im Aufgaben-Sheet, mit Nachfrage.
+
+## Haushalt: Startseite
+
+Ohne gewählten Bereich (`/haushalt`) zeigt Haushalt oben das **nächste Gericht** der Woche
+(bis es Rezepte und Wochenplan gibt, ein Hinweis mit Weg zum Wochenplan) und darunter eine
 **Vorschau der Einkaufsliste**: fünf Kacheln in der Reihenfolge des gewählten Markts, die
 sechste („…“, „n weitere“) öffnet die Liste. Gezeigt wird die zuletzt geöffnete Liste.
+
+## Einstellungen
+
+- **Oben das Profil statt einer Überschrift:** runder Avatar (`components/Avatar.tsx`,
+  `--size-avatar` 44px, in Listen `--size-avatar-sm` 32px), daneben Name und darunter die
+  E-Mail. Im Avatar steht das selbst gewählte Emoji (`users.emoji`), sonst die Initialen.
+- **Profil** (Antippen des Avatars): Name und E-Mail ändern, **Mein Emoji**, Passwort ändern
+  (andere Geräte werden dabei abgemeldet). Ganz unten – und nur hier – **Abmelden**.
+- **Haushalt verwalten:** Haushalte (wechseln, verlassen, neu anlegen), Mitglieder, Person
+  hinzufügen. Das eigene Profil steht hier nicht.
+- Neue Punkte kommen in `SECTIONS` in `pages/SettingsPage.tsx`.
+- Google Kalender ist vorerst ausgeblendet (`settings/GoogleSection.tsx` bleibt erhalten).
 
 ## Einkauf
 
 **Mehrere Einkaufslisten** (Tabelle `shopping_lists`, z. B. Wocheneinkauf, Drogerie, Party):
-`/essen/einkauf` zeigt zuerst alle Listen mit der Zahl offener Artikel. Antippen öffnet eine
-Liste (`/essen/einkauf/:liste`), der Stift benennt sie um oder löscht sie, „Neue
-Einkaufsliste“ legt eine an. Die Listen stehen auch als Chips unter „Einkauf“ (Essen ›
-Einkauf › Party). Die letzte Liste
+`/haushalt/einkauf` zeigt zuerst alle Listen mit der Zahl offener Artikel. Antippen öffnet eine
+Liste (`/haushalt/einkauf/:liste`), der Stift benennt sie um oder löscht sie, „Neue
+Einkaufsliste“ legt eine an. Die Listen stehen auch als Chips unter „Einkaufen“ (Haushalt ›
+Einkaufen › Party). Das Plus oben rechts legt eine neue Liste an. Die letzte Liste
 lässt sich nicht löschen; ein neuer Haushalt startet mit „Einkaufsliste“.
 
 In einer Liste:
@@ -184,3 +255,13 @@ Tagesansicht:
 - Die Positionen berechnet `apps/web/src/calendar/layout.ts`, mit Tests.
 - Woche und Monat zeigen bis zu drei Einträge pro Tag, das Jahr zwölf Mini-Monate.
 - Noch offen: Termine, die sich in einer Spalte überschneiden, liegen übereinander.
+
+## Eingabeleiste unten (`components/Composer.tsx`)
+
+Schnelles Anlegen sieht überall gleich aus und funktioniert gleich: Einkaufsliste, Aufgaben,
+Aufgaben im Projekt. Die Leiste sitzt fest über der Tab-Leiste (bei offener Tastatur direkt
+darüber), im Stil der KI-Leiste mit ✕ zum Leeren und Pfeil zum Hinzufügen. Enter legt an,
+das Feld leert sich sofort und die Tastatur bleibt offen. Vorschläge stehen in einem Bereich
+darüber (`panel`). Die Seite braucht `has-composer`, damit unten nichts verdeckt wird.
+In einem Formular (Aufgaben im Termin) gibt es dieselbe Leiste an Ort und Stelle (`inline`);
+Enter speichert dort nur die Aufgabe, nicht den Termin.

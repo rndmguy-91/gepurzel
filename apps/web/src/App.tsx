@@ -1,15 +1,35 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuthStatus, useMe } from './auth';
 import { AppShell } from './components/AppShell';
-import { CalendarPage } from './pages/CalendarPage';
-import { FoodIndex, FoodPage, MealPlanPage, RecipesPage } from './pages/FoodPage';
 import { HomePage } from './pages/HomePage';
+import { HouseholdIndex, HouseholdPage, MealPlanPage, RecipesPage } from './pages/HouseholdPage';
 import { LoginPage } from './pages/LoginPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { SettingsOverview, SettingsPage } from './pages/SettingsPage';
+import { HouseholdAdminPage, ProfilePage } from './pages/SettingsSubpages';
 import { SetupPage } from './pages/SetupPage';
-import { TodosPage } from './pages/TodosPage';
+import { CalendarPage } from './planning/CalendarPage';
+import { PlanningIndex, PlanningPage } from './planning/PlanningPage';
+import { ProjectPage, ProjectsPage } from './planning/ProjectsPage';
+import { TasksPage } from './planning/TasksPage';
 import { ShoppingListsPage } from './shopping/ShoppingListsPage';
 import { ShoppingPage } from './shopping/ShoppingPage';
+
+/** Frühere Adressen (Lesezeichen, installierte App) auf die heutigen umleiten */
+const LEGACY_PATHS: [RegExp, string][] = [
+  [/^\/kalender/, '/planung/kalender'],
+  [/^\/todos/, '/planung/aufgaben'],
+  [/^\/essen/, '/haushalt'],
+  [/^\/mehr\/einkauf/, '/haushalt/einkauf'],
+  [/^\/mehr\/konto/, '/einstellungen/profil'],
+  [/^\/mehr/, '/einstellungen'],
+];
+
+function LegacyRedirect() {
+  const { pathname } = useLocation();
+  const { search } = useLocation();
+  const match = LEGACY_PATHS.find(([pattern]) => pattern.test(pathname));
+  return <Navigate to={match ? pathname.replace(match[0], match[1]) + search : '/'} replace />;
+}
 
 /** Entscheidet anhand des Anmeldestatus, was angezeigt wird: Einrichtung, Anmeldung oder App. */
 export function App() {
@@ -36,16 +56,30 @@ export function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<HomePage me={me.data} />} />
-        <Route path="kalender" element={<CalendarPage me={me.data} />} />
-        <Route path="todos" element={<TodosPage />} />
-        <Route path="essen" element={<FoodPage />}>
-          <Route index element={<FoodIndex />} />
+        <Route path="planung" element={<PlanningPage />}>
+          <Route index element={<PlanningIndex />} />
+          <Route path="kalender" element={<CalendarPage me={me.data} />} />
+          <Route path="aufgaben" element={<TasksPage me={me.data} />} />
+          <Route path="projekte" element={<ProjectsPage />} />
+          <Route path="projekte/:id" element={<ProjectPage />} />
+        </Route>
+        <Route path="haushalt" element={<HouseholdPage />}>
+          <Route index element={<HouseholdIndex />} />
           <Route path="einkauf" element={<ShoppingListsPage />} />
           <Route path="einkauf/:listId" element={<ShoppingPage />} />
           <Route path="rezepte" element={<RecipesPage />} />
           <Route path="wochenplan" element={<MealPlanPage />} />
         </Route>
-        <Route path="einstellungen" element={<SettingsPage me={me.data} />} />
+        <Route path="einstellungen" element={<SettingsPage />}>
+          <Route index element={<SettingsOverview me={me.data} />} />
+          <Route path="profil" element={<ProfilePage me={me.data} />} />
+          <Route path="emoji" element={<Navigate to="/einstellungen/profil" replace />} />
+          <Route path="haushalt" element={<HouseholdAdminPage me={me.data} />} />
+        </Route>
+        <Route path="kalender" element={<LegacyRedirect />} />
+        <Route path="todos" element={<LegacyRedirect />} />
+        <Route path="essen/*" element={<LegacyRedirect />} />
+        <Route path="mehr/*" element={<LegacyRedirect />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

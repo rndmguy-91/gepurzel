@@ -1,18 +1,5 @@
-import type { CalendarEventDto } from '@gepurzel/shared';
 import { addDays, startOfDay, toIsoDate } from '../lib/dates';
 import type { CalendarEvent } from './layout';
-
-/** Wandelt Termine aus der API in das Format der Kalenderansichten. */
-export function toCalendarEvents(events: CalendarEventDto[] | undefined): CalendarEvent[] {
-  return (events ?? []).map((e) => ({
-    id: e.id,
-    title: e.title,
-    start: new Date(e.startsAt),
-    end: new Date(e.endsAt),
-    participantIds: e.participantIds,
-    allDay: e.allDay,
-  }));
-}
 
 /** Ordnet Termine den Tagen zu, an denen sie stattfinden (mehrtägige an jedem Tag). */
 export function eventsByDay(events: CalendarEvent[]): Map<string, CalendarEvent[]> {
@@ -33,4 +20,18 @@ export function eventsByDay(events: CalendarEvent[]): Map<string, CalendarEvent[
   return map;
 }
 
-export const isShared = (event: CalendarEvent) => event.participantIds.length > 1;
+/** Gemeinsamer Eintrag (mehrere Personen oder eine Aufgabe für alle) */
+export const isShared = (event: CalendarEvent) =>
+  event.personIds.length > 1 || (event.type === 'task' && event.personIds.length === 0);
+
+/** CSS-Klassen eines Eintrags: Termin/Aufgabe, gemeinsam, erledigt */
+export function entryClass(base: string, event: CalendarEvent): string {
+  return [
+    base,
+    isShared(event) ? 'shared' : '',
+    event.type === 'task' ? 'task' : '',
+    event.done ? 'done' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}

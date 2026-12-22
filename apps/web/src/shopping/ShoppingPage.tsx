@@ -1,19 +1,5 @@
-import {
-  createElement,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type PointerEvent,
-} from 'react';
-import {
-  ArrowUpIcon,
-  ListBulletsIcon,
-  ShoppingCartIcon,
-  SquaresFourIcon,
-  XIcon,
-} from '@phosphor-icons/react';
+import { createElement, useEffect, useMemo, useRef, useState } from 'react';
+import { ListBulletsIcon, ShoppingCartIcon, SquaresFourIcon } from '@phosphor-icons/react';
 import {
   canonicalName,
   isKnownArticle,
@@ -27,6 +13,7 @@ import {
   type ShoppingItemDto,
 } from '@gepurzel/shared';
 import { Navigate, useParams } from 'react-router';
+import { Composer, keepFocus } from '../components/Composer';
 import { EmptyState } from '../components/EmptyState';
 import { FormError } from '../components/FormError';
 import {
@@ -42,9 +29,6 @@ import { StoreMenu } from './StoreMenu';
 
 /** Zuletzt geöffnete Einkaufsliste dieses Geräts */
 export const LAST_LIST_KEY = 'gepurzel.einkaufsliste';
-
-/** Verhindert, dass ein Tipp auf einen Vorschlag das Eingabefeld verlässt: die Tastatur bleibt offen. */
-const keepFocus = (event: PointerEvent) => event.preventDefault();
 
 /** Icon des Artikels, sonst sein Anfangsbuchstabe, auf der Kategorienfarbe. */
 export function ArticleBadge({ name }: { name: string }) {
@@ -222,8 +206,7 @@ export function ShoppingPage() {
     answered({ askCategory: false });
   }
 
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  function submitText() {
     if (!parsed.name) return;
     // Halbes Wort („Gurk“) → erster passender Vorschlag („Gurke“), sonst genau das Getippte
     const first = suggestions[0]?.name;
@@ -242,7 +225,7 @@ export function ShoppingPage() {
 
   // Liste gelöscht oder falsche Adresse: zurück zur Übersicht der Listen
   if (lists.isSuccess && !lists.data.some((l) => l.id === listId)) {
-    return <Navigate to="/essen/einkauf" replace />;
+    return <Navigate to="/haushalt/einkauf" replace />;
   }
 
   return (
@@ -298,126 +281,101 @@ export function ShoppingPage() {
       )}
 
       {/* Eingabe fest unten wie die KI-Leiste; Vorschläge und Mengen erscheinen darüber */}
-      <div className="composer">
-        {(showSuggestions || showQuestions || add.error) && (
-          <div className="composer-panel">
-            {showSuggestions && (
-              <div className="shop-suggestions" aria-label="Vorschläge, antippen fügt hinzu">
-                {suggestions.map((s) => (
-                  <button
-                    key={s.name}
-                    type="button"
-                    className="shop-suggestion"
-                    data-category={s.category}
-                    onPointerDown={keepFocus}
-                    onClick={() => addItem(s.name, parsed.quantity)}
-                  >
-                    <ArticleBadge name={s.name} />
-                    {s.name}
-                    {parsed.quantity && (
-                      <span className="shop-suggestion-qty">{parsed.quantity}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-            {showQuestions && lastAdded.askCategory && (
-              <div className="shop-quantity-bar">
-                <span className="shop-quantity-label">
-                  <strong>{lastAdded.item.name}</strong> ist neu. In welche Kategorie?
-                </span>
-                <div className="chips scroll-row">
-                  {pickableCategories.map((category) => (
+      <Composer
+        inputRef={input}
+        value={text}
+        onChange={(value) => {
+          setText(value);
+          if (value) setLastAdded(null);
+        }}
+        onSubmit={submitText}
+        canSubmit={Boolean(parsed.name)}
+        placeholder="Was braucht ihr? z. B. 2 kg Kartoffeln"
+        label="Artikel, optional mit Menge"
+        panel={
+          (showSuggestions || showQuestions || add.error) && (
+            <>
+              {showSuggestions && (
+                <div className="shop-suggestions" aria-label="Vorschläge, antippen fügt hinzu">
+                  {suggestions.map((s) => (
                     <button
-                      key={category}
+                      key={s.name}
                       type="button"
-                      className="chip category-chip"
-                      data-category={category}
+                      className="shop-suggestion"
+                      data-category={s.category}
                       onPointerDown={keepFocus}
-                      onClick={() => setCategory(category)}
+                      onClick={() => addItem(s.name, parsed.quantity)}
                     >
-                      <span className="shop-swatch" aria-hidden />
-                      {shoppingCategories[category]}
+                      <ArticleBadge name={s.name} />
+                      {s.name}
+                      {parsed.quantity && (
+                        <span className="shop-suggestion-qty">{parsed.quantity}</span>
+                      )}
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
-            {showQuestions && lastAdded.askQuantity && (
-              <div className="shop-quantity-bar">
-                <span className="shop-quantity-label">
-                  Menge für <strong>{lastAdded.item.name}</strong>?
-                </span>
-                <div className="chips">
-                  {quantitySuggestions(lastAdded.item.name).map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      className="chip"
-                      onPointerDown={keepFocus}
-                      onClick={() => setQuantity(q)}
-                    >
-                      {q}
-                    </button>
-                  ))}
-                  <input
-                    className="chip-input"
-                    value={customQuantity}
-                    onChange={(e) => setCustomQuantity(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        setQuantity(customQuantity);
-                      }
-                    }}
-                    placeholder="Andere"
-                    aria-label="Eigene Menge"
-                    enterKeyHint="done"
-                  />
+              )}
+              {showQuestions && lastAdded.askCategory && (
+                <div className="shop-quantity-bar">
+                  <span className="shop-quantity-label">
+                    <strong>{lastAdded.item.name}</strong> ist neu. In welche Kategorie?
+                  </span>
+                  <div className="chips scroll-row">
+                    {pickableCategories.map((category) => (
+                      <button
+                        key={category}
+                        type="button"
+                        className="chip category-chip"
+                        data-category={category}
+                        onPointerDown={keepFocus}
+                        onClick={() => setCategory(category)}
+                      >
+                        <span className="shop-swatch" aria-hidden />
+                        {shoppingCategories[category]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-            <FormError error={add.error} />
-          </div>
-        )}
-        <form className="composer-input" onSubmit={onSubmit}>
-          <input
-            ref={input}
-            type="text"
-            className="composer-text"
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              if (e.target.value) setLastAdded(null);
-            }}
-            placeholder="Was braucht ihr? z. B. 2 kg Kartoffeln"
-            aria-label="Artikel, optional mit Menge"
-            enterKeyHint="enter"
-            autoComplete="off"
-            autoCapitalize="sentences"
-          />
-          {text && (
-            <button
-              type="button"
-              className="ai-icon-button"
-              aria-label="Eingabe leeren"
-              onPointerDown={keepFocus}
-              onClick={() => setText('')}
-            >
-              <XIcon className="icon-sm" aria-hidden />
-            </button>
-          )}
-          <button
-            type="submit"
-            className="ai-icon-button primary"
-            aria-label="Hinzufügen"
-            disabled={!parsed.name}
-            onPointerDown={keepFocus}
-          >
-            <ArrowUpIcon className="icon-sm" weight="bold" aria-hidden />
-          </button>
-        </form>
-      </div>
+              )}
+              {showQuestions && lastAdded.askQuantity && (
+                <div className="shop-quantity-bar">
+                  <span className="shop-quantity-label">
+                    Menge für <strong>{lastAdded.item.name}</strong>?
+                  </span>
+                  <div className="chips">
+                    {quantitySuggestions(lastAdded.item.name).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        className="chip"
+                        onPointerDown={keepFocus}
+                        onClick={() => setQuantity(q)}
+                      >
+                        {q}
+                      </button>
+                    ))}
+                    <input
+                      className="chip-input"
+                      value={customQuantity}
+                      onChange={(e) => setCustomQuantity(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          setQuantity(customQuantity);
+                        }
+                      }}
+                      placeholder="Andere"
+                      aria-label="Eigene Menge"
+                      enterKeyHint="done"
+                    />
+                  </div>
+                </div>
+              )}
+              <FormError error={add.error} />
+            </>
+          )
+        }
+      />
     </div>
   );
 }

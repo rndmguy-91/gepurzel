@@ -22,6 +22,8 @@ model User {
   id           String            @id @default(uuid()) @db.Uuid
   email        String            @unique
   displayName  String
+  /// Selbst gewähltes Emoji für den Avatar (leer = Initialen)
+  emoji        String?
   passwordHash String
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
@@ -44,6 +46,7 @@ model Household {
   articles    ShoppingArticle[]
   stores      ShoppingStore[]
   lists       ShoppingList[]
+  projects    Project[]
   sessions    Session[]
 
   @@map("households")
@@ -119,29 +122,61 @@ enum TodoSource {
   EXTERNAL
 }
 
+/// Aufgabe. Eingeplante Aufgaben erscheinen direkt aus diesem Datensatz im Kalender
+/// (kein zusätzlicher Termin): Datum ohne Uhrzeit = Aufgabe des Tages, mit Uhrzeit =
+/// Eintrag im Tagesablauf, mit Dauer = Zeitblock für die zuständigen Personen.
 model Todo {
   id          String         @id @default(uuid()) @db.Uuid
   householdId String         @db.Uuid
   title       String
   notes       String?
-  /// Tag, an dem es erledigt werden soll (ohne Uhrzeit). Leer = irgendwann.
+  /// Fälligkeit, unabhängig von der Planung (lokaler Kalendertag)
   dueDate     DateTime?      @db.Date
-  /// Zuständige Person. Leer = alle im Haushalt.
-  assigneeId  String?        @db.Uuid
+  /// Zuständige Personen. Leer = alle im Haushalt. Mehrere = eine gemeinsame Aufgabe.
+  assigneeIds String[]       @default([]) @db.Uuid
   kind        TodoKind       @default(TASK)
   /// Farbmarkierung, z. B. für Mülltonnen: yellow, green, brown, blue, black, red
   color       String?
   source      TodoSource     @default(MANUAL)
+  /// Optional: gehört zu diesem Termin (übernimmt dessen Zeit nicht)
   eventId     String?        @db.Uuid
+  /// Optional: gehört zu diesem Projekt
+  projectId   String?        @db.Uuid
   doneAt      DateTime?
+  /// Wer die Aufgabe erledigt hat (für alle Zuständigen gemeinsam)
+  doneById    String?        @db.Uuid
   createdById String?        @db.Uuid
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
   event       CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  project     Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// Termine der Aufgabe (keiner = nicht eingeplant, mehrere möglich)
+  slots       TodoSlot[]
 
+  @@index([projectId])
   @@index([householdId, dueDate])
+  @@index([eventId])
   @@map("todos")
+}
+
+/// Ein Termin einer Aufgabe: Tag, optional Uhrzeit und Dauer. Eine Aufgabe kann mehrere haben.
+/// Die Aufgabe erscheint zu jedem ihrer Termine im Kalender; erledigt gilt für alle.
+model TodoSlot {
+  id              String   @id @default(uuid()) @db.Uuid
+  todoId          String   @db.Uuid
+  /// Lokaler Kalendertag, ohne Zeitzone
+  plannedDate     DateTime @db.Date
+  /// Startzeit in Minuten ab 0 Uhr (lokale Wanduhrzeit). Leer = ganztägig.
+  startMinute     Int?
+  /// Dauer in Minuten. Nur mit startMinute.
+  durationMinutes Int?
+  createdAt       DateTime @default(now())
+  todo            Todo     @relation(fields: [todoId], references: [id], onDelete: Cascade)
+
+  @@index([todoId])
+  @@index([plannedDate])
+  @@map("todo_slots")
 }
 
 model ShoppingItem {
@@ -233,4 +268,28 @@ model GoogleConnection {
   events          CalendarEvent[]
 
   @@map("google_connections")
+}
+
+/// Projekt: bündelt zusammengehörige Aufgaben (z. B. Garten gestalten). Die Aufgaben bleiben
+/// normale Aufgaben; der Fortschritt ergibt sich aus ihnen.
+model Project {
+  id          String    @id @default(uuid()) @db.Uuid
+  householdId String    @db.Uuid
+  name        String
+  description String?
+  /// Farbe aus der Projektpalette (Design-Tokens)
+  color       String?
+  /// Beteiligte Personen; leer = alle im Haushalt
+  memberIds   String[]  @default([]) @db.Uuid
+  /// Optionales Ziel- oder Abschlussdatum (lokaler Kalendertag)
+  targetDate  DateTime? @db.Date
+  /// Abgeschlossen bzw. archiviert
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  todos       Todo[]
+
+  @@index([householdId])
+  @@map("projects")
 }

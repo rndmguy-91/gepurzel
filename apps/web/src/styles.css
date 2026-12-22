@@ -1082,94 +1082,6 @@ textarea {
   opacity: 0.85;
 }
 
-/* ---------- Home: Termine heute ---------- */
-.today-events {
-  display: grid;
-  gap: var(--gap-sm);
-  padding: var(--space-3);
-}
-
-.today-row {
-  display: grid;
-  grid-template-columns: var(--calendar-gutter) repeat(var(--calendar-columns), 1fr);
-  column-gap: var(--space-1);
-  align-items: center;
-  color: inherit;
-  text-decoration: none;
-}
-
-.today-head {
-  padding-bottom: var(--space-1);
-  border-bottom: var(--border-width) solid var(--color-border);
-}
-
-.today-person {
-  text-align: center;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-.today-time {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.today-event {
-  display: grid;
-  min-width: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--color-event-single-bg);
-  border-left: 3px solid var(--color-event-single-marker);
-  font-size: var(--font-size-sm);
-}
-
-.today-event strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--font-weight-semibold);
-}
-
-.today-event small {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.7;
-}
-
-.today-event.shared {
-  background: var(--color-event-shared-bg);
-  color: var(--color-event-shared-text);
-  border-left: 0;
-  text-align: center;
-}
-
-.today-event.next {
-  box-shadow: inset 0 0 0 2px var(--color-primary);
-}
-
-.today-event.shared.next {
-  box-shadow:
-    inset 0 0 0 2px var(--color-bg),
-    0 0 0 2px var(--color-primary);
-}
-
-.today-empty.card {
-  padding: var(--padding-card);
-  text-align: left;
-}
-
-.today-empty,
-.today-more {
-  padding: var(--space-2) 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  text-align: center;
-}
-
 /* ---------- Kalender: Steuerung ---------- */
 .calendar-page {
   gap: var(--gap-lg);
@@ -1584,10 +1496,11 @@ textarea {
   position: sticky;
   top: 0;
   z-index: calc(var(--z-sticky) + 1);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-md);
+  /* zwei Zeilen: Chip-Reihe von Planung (mit Plus), darunter Titel und Ansicht */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--gap-sm);
   height: calc(env(safe-area-inset-top) + var(--size-calendar-header));
   /* deckt den Bereich unter der Statusleiste mit ab */
   margin: calc(-1 * (env(safe-area-inset-top) + var(--padding-page-top)))
@@ -1605,7 +1518,19 @@ textarea {
   text-align: left;
 }
 
-.calendar-title h1 {
+.calendar-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  min-height: var(--size-calendar-title);
+}
+
+.calendar-title-row .fab {
+  margin-top: 0;
+}
+
+.calendar-title h2 {
   font-size: var(--font-size-2xl);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1975,13 +1900,15 @@ html.keyboard-open .composer {
   padding: 0;
 }
 
-.overview-row .overview-text {
+.overview-row .overview-text,
+.profile-row .overview-text {
   display: grid;
   flex: 1;
   min-width: 0;
 }
 
-.overview-row .overview-text span {
+.overview-row .overview-text span,
+.profile-row .overview-text span {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
@@ -2389,12 +2316,12 @@ html.keyboard-open .composer {
   text-align: left;
 }
 
-.household-row:not(:disabled):active {
+.household-switch:not(:disabled):active {
   background: var(--color-surface-pressed);
 }
 
 /* der aktive Haushalt ist nicht antippbar, soll aber nicht ausgegraut wirken */
-.household-row:disabled {
+.household-switch:disabled {
   color: inherit;
   opacity: 1;
 }
@@ -2402,4 +2329,863 @@ html.keyboard-open .composer {
 .form-hint {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+}
+
+/* ---------- Mehr ---------- */
+/* Profil statt Überschrift: runder Avatar, Name und E-Mail; führt zu Konto & Haushalt */
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  margin-bottom: var(--gap-section);
+  color: inherit;
+  text-decoration: none;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-avatar);
+  height: var(--size-avatar);
+  border-radius: var(--radius-full);
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.profile-row .overview-text strong {
+  font-size: var(--font-size-lg);
+}
+
+/* ---------- Avatar-Emoji ---------- */
+.avatar-sm {
+  width: var(--size-avatar-sm);
+  height: var(--size-avatar-sm);
+  font-size: var(--font-size-sm);
+}
+
+/* Emoji auf hellem Grund statt schwarz: Emojis sind selbst farbig */
+.avatar-emoji {
+  background: var(--color-surface);
+  font-size: calc(var(--size-avatar) * 0.55);
+  letter-spacing: 0;
+}
+
+.avatar-sm.avatar-emoji {
+  font-size: calc(var(--size-avatar-sm) * 0.55);
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--size-touch), 1fr));
+  gap: var(--gap-sm);
+}
+
+.emoji-choice {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  font-size: var(--font-size-lg);
+  line-height: 1;
+}
+
+.emoji-choice[aria-checked='true'] {
+  border: 2px solid var(--color-text);
+}
+
+.emoji-custom {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap-sm);
+  margin-top: var(--gap-md);
+}
+
+.emoji-custom .field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* sonst gibt die Breite des Eingabefelds die Spaltenbreite vor und alles ragt über den Rand */
+.emoji-custom input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* ---------- Personen an Terminen und Aufgaben ---------- */
+.avatar-xs {
+  width: var(--size-avatar-xs);
+  height: var(--size-avatar-xs);
+  font-size: 0.625rem;
+  /* trennt überlappende Avatare voneinander */
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+
+.avatar-xs.avatar-emoji {
+  font-size: calc(var(--size-avatar-xs) * 0.6);
+}
+
+.avatar-stack {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.avatar-stack .avatar + .avatar {
+  margin-left: calc(var(--size-avatar-xs) * -0.3);
+}
+
+.avatar-more {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+/* ---------- Aufgaben: Zeilen, Einplanen, Schnell anlegen ---------- */
+.icon-xs {
+  width: var(--size-icon-xs);
+  height: var(--size-icon-xs);
+  flex-shrink: 0;
+}
+
+/* Runder Icon-Knopf ohne Hintergrund, z. B. „Einplanen“ oder „…“ in einer Zeile */
+.icon-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-touch);
+  height: var(--size-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--color-text-muted);
+}
+
+.icon-button:active {
+  background: var(--color-surface-pressed);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+}
+
+.todo-row {
+  gap: var(--gap-sm);
+  padding-right: var(--space-1);
+}
+
+.todo-row .todo-open {
+  flex: 1;
+  min-width: 0;
+}
+
+.todo-meta svg {
+  margin-right: 2px;
+  vertical-align: -2px;
+}
+
+/* Überfällig: kräftig mit Warnsymbol; verpasst: zurückhaltend mit Uhr-Symbol */
+.todo-meta.overdue {
+  color: var(--color-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.todo-meta.missed {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.todo-row.done .avatar-stack {
+  opacity: 0.5;
+}
+
+.button.small {
+  min-height: var(--size-chip);
+  padding: var(--space-1) var(--space-4);
+  font-size: var(--font-size-sm);
+  justify-self: start;
+}
+
+.button.danger {
+  background: var(--color-danger);
+  color: var(--color-bg);
+}
+
+.field-hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.schedule-picker {
+  display: grid;
+  gap: var(--gap-sm);
+}
+
+.schedule-picker .chips {
+  flex-wrap: wrap;
+}
+
+/* Datum als Chip neben „Heute“ und „Morgen“ */
+.chip-date {
+  min-height: var(--size-chip);
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: max(16px, var(--font-size-sm));
+}
+
+.chip .avatar {
+  margin-left: calc(var(--space-2) * -1);
+  margin-right: var(--space-1);
+  box-shadow: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.todo-form {
+  display: grid;
+  gap: var(--gap-md);
+}
+
+.event-tasks {
+  display: grid;
+  gap: var(--gap-sm);
+}
+
+/* ---------- Home: Tagesablauf ---------- */
+.timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.timeline-item {
+  display: grid;
+  grid-template-columns: var(--size-timeline-time) minmax(0, 1fr);
+  align-items: center;
+  padding-left: var(--padding-row-x);
+}
+
+.timeline-item + .timeline-item {
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.timeline-item .list-row {
+  padding-left: var(--space-1);
+}
+
+.timeline-time {
+  display: grid;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-time small {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Läuft gerade: schwarzer Balken links */
+.timeline-item.running {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.timeline-item.missed .timeline-time {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+.timeline-event {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+
+/* Termin-Symbol in der Größe des Häkchens, damit Titel untereinander stehen */
+.timeline-event-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-touch);
+  height: var(--size-touch);
+  margin: calc((var(--size-touch) - var(--size-icon-md)) / -2) 0;
+  color: var(--color-text-muted);
+}
+
+.empty-card {
+  padding: var(--padding-card);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.more-todos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--padding-card);
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+/* ---------- Kalender: Aufgaben ---------- */
+/* Aufgaben: helle Fläche mit gestricheltem Rand, Häkchen links (Termine: gefüllt) */
+.calendar-event.task {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  padding: 0 var(--space-1) 0 0;
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-left-width: var(--border-width);
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-align: left;
+}
+
+.calendar-event.task > button {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.calendar-event.task .check {
+  margin: 0;
+  min-width: 0;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+}
+
+.calendar-event.task.shared {
+  z-index: 1;
+}
+
+/* Erledigt: bleibt sichtbar, aber zurückhaltend und durchgestrichen */
+.calendar-event.done,
+.mini-event.done,
+.task-chip.done {
+  opacity: 0.55;
+}
+
+.calendar-event.done strong,
+.mini-event.done,
+.task-chip.done button {
+  text-decoration: line-through;
+}
+
+.mini-event.task {
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: var(--border-width) dashed var(--color-border-strong);
+}
+
+.task-chip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.task-chip .check {
+  margin: 0;
+  min-width: 0;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+}
+
+.task-chip button:not(.check) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-1) var(--space-1) var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In Zeilen etwas kleiner, damit der Titel Platz hat (Tippfläche bleibt ausreichend) */
+.todo-row .icon-button,
+.todo-row .menu-trigger {
+  width: var(--size-chip);
+  height: var(--size-chip);
+}
+
+/* ---------- Einstellungen: Profil ---------- */
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  margin-bottom: var(--gap-md);
+}
+
+.profile-head .overview-text {
+  display: grid;
+}
+
+.profile-head .overview-text span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.form-card {
+  display: grid;
+  gap: var(--gap-md);
+}
+
+.account-page {
+  display: grid;
+  gap: var(--gap-section);
+}
+
+.account-page .profile-head {
+  margin-bottom: 0;
+}
+
+/* Aufgabe ziehen: angehoben; Griff unten zum Ändern der Dauer */
+.calendar-event.task {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.calendar-event.dragging {
+  z-index: 3;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+.resize-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.resize-handle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 24px;
+  height: 3px;
+  margin-left: -12px;
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong);
+}
+
+/* Freie Stelle antippen legt einen Eintrag an */
+.day-view-grid {
+  cursor: copy;
+}
+
+/* Ansichten der Aufgaben: eine Reihe, seitlich scrollbar bis an den Rand */
+.filter-chips {
+  display: flex;
+  gap: var(--gap-sm);
+  margin-inline: calc(-1 * var(--padding-page-x));
+  padding-inline: var(--padding-page-x);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filter-chips .chip {
+  flex-shrink: 0;
+}
+
+/* ---------- Projekte ---------- */
+.project-row {
+  align-items: center;
+}
+
+.project-row-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.project-row-text small,
+.project-head-meta small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.project-progress {
+  display: grid;
+  gap: 2px;
+}
+
+.project-progress small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.progress-bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+}
+
+.progress-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: width var(--duration-fast) var(--easing-standard);
+}
+
+.project-head {
+  display: grid;
+  gap: var(--gap-sm);
+}
+
+.project-head-title {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+}
+
+.project-head-title h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-xl);
+}
+
+.project-head-title .icon-button {
+  margin: calc(var(--space-2) * -1);
+}
+
+.project-head p {
+  color: var(--color-text-muted);
+}
+
+.project-head-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-sm);
+}
+
+.project-row .color-dot,
+.project-head .color-dot {
+  flex-shrink: 0;
+  margin-right: 0;
+}
+
+/* Haushalt: Zeile wechselt beim Antippen, rechts „Verlassen“ */
+.household-row {
+  padding-right: var(--padding-row-x);
+}
+
+.household-switch {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--gap-md);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+/* Dieselbe Leiste an Ort und Stelle (z. B. Aufgaben im Termin): ohne Schatten */
+.composer-input.inline {
+  box-shadow: none;
+}
+
+/* ---------- Kasten mit Schalter (components/ToggleBox) ---------- */
+/* Rahmen wie ein Eingabefeld; aus nur die Kopfzeile, an mit Inhalt darunter */
+.toggle-box {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+}
+
+.toggle-box-head {
+  display: flex;
+  align-items: center;
+  padding-left: var(--space-4);
+}
+
+.toggle-box-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-width: 0;
+  min-height: var(--size-touch);
+  padding: var(--padding-control-y) var(--space-4) var(--padding-control-y) var(--gap-md);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+}
+
+.toggle-box-title > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+/* aus: Pfeil nur angedeutet, er zeigt nichts zum Aufklappen */
+.toggle-box:not(.on) .toggle-box-caret {
+  opacity: 0;
+}
+
+.toggle-box-title small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toggle-box-caret {
+  flex-shrink: 0;
+  transition:
+    transform var(--duration-collapse) var(--easing-standard),
+    opacity var(--duration-collapse) var(--easing-standard);
+}
+
+.toggle-box-caret.closed {
+  transform: rotate(-90deg);
+}
+
+/* Auf- und Zuklappen: Höhe über die Grid-Zeile (0fr ↔ 1fr), dazu Einblenden */
+.toggle-box-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--duration-collapse) var(--easing-standard),
+    opacity var(--duration-collapse) var(--easing-standard);
+}
+
+.toggle-box-body.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.toggle-box-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.toggle-box-content {
+  display: grid;
+  gap: var(--gap-md);
+  padding: var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle-box-body,
+  .toggle-box-caret {
+    transition: none;
+  }
+}
+
+.toggle-box-content .chips {
+  flex-wrap: wrap;
+}
+
+.chip-date.selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* Schalter (z. B. Ganztägig): Beschriftung links, Schalter rechts */
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  font-weight: var(--font-weight-medium);
+}
+
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 51px;
+  height: 31px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong);
+  transition: background var(--duration-fast) var(--easing-standard);
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 20%);
+  transition: transform var(--duration-fast) var(--easing-standard);
+}
+
+.switch:checked {
+  background: var(--color-primary);
+}
+
+.switch:checked::after {
+  transform: translateX(20px);
+}
+
+/* Sheets scrollen nur senkrecht; Datums- und Zeitfelder (auf dem iPhone von Haus aus breit)
+   passen sich dem Platz an statt das Sheet zu verbreitern */
+.sheet {
+  overflow-x: hidden;
+}
+
+.sheet form,
+.sheet .field,
+.sheet .field-pair > * {
+  min-width: 0;
+}
+
+.field-pair {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+input[type='date'],
+input[type='time'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+
+input[type='date']::-webkit-date-and-time-value,
+input[type='time']::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+.chips input[type='date'].chip-date {
+  display: inline-block;
+  width: auto;
+  flex: 1 1 8rem;
+}
+
+/* Kalender-Knopf einer Aufgabe mit Zahl ihrer Termine */
+.slot-button {
+  position: relative;
+}
+
+.slot-badge {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 10px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+}
+
+/* Mehrere Termine im Kasten „Termin“: jeder weitere unter einer Trennlinie */
+.slot-section {
+  display: grid;
+  gap: var(--gap-md);
+}
+
+.slot-section + .slot-section {
+  padding-top: var(--gap-md);
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.slot-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 0;
+  margin-block: calc(-1 * var(--space-2));
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* „Weiteren Termin hinzufügen“: eigene Zeile unter einer Trennlinie */
+.slot-add {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-sm);
+  min-height: var(--size-touch);
+  margin-bottom: calc(-1 * var(--space-2));
+  padding: var(--gap-md) 0 0;
+  border: 0;
+  border-top: var(--border-width) solid var(--color-border);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+}
+
+/* Der Sheet selbst nimmt beim Öffnen den Fokus, ohne sichtbaren Rahmen */
+.sheet-body:focus {
+  outline: none;
 }

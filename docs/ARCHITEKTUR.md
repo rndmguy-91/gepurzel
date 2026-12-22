@@ -32,21 +32,29 @@ NestJS weiter. Dadurch sind keine CORS-Freigaben nötig und das Session-Cookie b
 
 ## Getroffene Entscheidungen
 
-| Thema             | Entscheidung                                                                                                                                                     | Begründung                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Backend-Struktur  | Modularer Monolith (NestJS-Module), keine Microservices                                                                                                          | Einfach zu entwickeln, zu betreiben und zu warten                    |
-| Repository        | Monorepo mit npm-Workspaces                                                                                                                                      | Gemeinsame Typen, ein CI-Lauf, atomare Änderungen                    |
-| Validierung       | Zod-Schemas in `packages/shared`                                                                                                                                 | Einmal definiert: API-Prüfung, Formulare, später KI-Tools und MCP    |
-| ORM               | Prisma 7 mit `@prisma/adapter-pg`                                                                                                                                | Typsicher, gute Migrationen                                          |
-| Anmeldung         | Eigene Sessions: zufälliges Token im HttpOnly-Cookie, Argon2id                                                                                                   | Für 2–5 Personen ausreichend, keine externe Abhängigkeit             |
-| CSRF-Schutz       | `SameSite=Lax` + schreibende Anfragen nur mit `application/json`                                                                                                 | Ohne zusätzliche Tokens ausreichend für eine Same-Origin-App         |
-| Benutzer anlegen  | Ersteinrichtung legt das erste Konto (OWNER) an, danach nur durch OWNER                                                                                          | Keine offene Registrierung im Internet                               |
-| Frontend          | React + Vite + TanStack Query, PWA via `vite-plugin-pwa`                                                                                                         | Mobile First, auf dem iPhone installierbar                           |
-| Deployment        | Coolify baut `docker-compose.prod.yml` aus dem Repo                                                                                                              | Selbst gehostet, keine Bindung an einen Cloud-Anbieter               |
-| Kalender          | Eigener Haushaltskalender, Google Kalender per OAuth angebunden                                                                                                  | Termine gehören der App; Google ist eine von mehreren Quellen        |
-| Google-Anmeldung  | Einmalig, Refresh-Token verschlüsselt (AES-256-GCM) in der Datenbank                                                                                             | Keine wiederholte Anmeldung, Abgleich läuft im Hintergrund           |
-| Termine           | `participantIds` je Termin: eine Person = Einzeltermin, mehrere = gemeinsam                                                                                      | Trägt die geteilte Tagesansicht mit einer Spalte pro Person          |
-| Mehrere Haushalte | Eine Person kann zu mehreren Haushalten gehören; der aktive Haushalt hängt an der Sitzung (`sessions.householdId`), gewechselt wird bewusst in den Einstellungen | Jedes Gerät bleibt in seinem Haushalt; Daten bleiben strikt getrennt |
+| Thema                      | Entscheidung                                                                                                                                                                         | Begründung                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Backend-Struktur           | Modularer Monolith (NestJS-Module), keine Microservices                                                                                                                              | Einfach zu entwickeln, zu betreiben und zu warten                                  |
+| Repository                 | Monorepo mit npm-Workspaces                                                                                                                                                          | Gemeinsame Typen, ein CI-Lauf, atomare Änderungen                                  |
+| Validierung                | Zod-Schemas in `packages/shared`                                                                                                                                                     | Einmal definiert: API-Prüfung, Formulare, später KI-Tools und MCP                  |
+| ORM                        | Prisma 7 mit `@prisma/adapter-pg`                                                                                                                                                    | Typsicher, gute Migrationen                                                        |
+| Anmeldung                  | Eigene Sessions: zufälliges Token im HttpOnly-Cookie, Argon2id                                                                                                                       | Für 2–5 Personen ausreichend, keine externe Abhängigkeit                           |
+| CSRF-Schutz                | `SameSite=Lax` + schreibende Anfragen nur mit `application/json`                                                                                                                     | Ohne zusätzliche Tokens ausreichend für eine Same-Origin-App                       |
+| Benutzer anlegen           | Ersteinrichtung legt das erste Konto (OWNER) an, danach nur durch OWNER                                                                                                              | Keine offene Registrierung im Internet                                             |
+| Frontend                   | React + Vite + TanStack Query, PWA via `vite-plugin-pwa`                                                                                                                             | Mobile First, auf dem iPhone installierbar                                         |
+| Deployment                 | Coolify baut `docker-compose.prod.yml` aus dem Repo                                                                                                                                  | Selbst gehostet, keine Bindung an einen Cloud-Anbieter                             |
+| Kalender                   | Eigener Haushaltskalender, Google Kalender per OAuth angebunden                                                                                                                      | Termine gehören der App; Google ist eine von mehreren Quellen                      |
+| Google-Anmeldung           | Einmalig, Refresh-Token verschlüsselt (AES-256-GCM) in der Datenbank                                                                                                                 | Keine wiederholte Anmeldung, Abgleich läuft im Hintergrund                         |
+| Termine                    | `participantIds` je Termin: eine Person = Einzeltermin, mehrere = gemeinsam                                                                                                          | Trägt die geteilte Tagesansicht mit einer Spalte pro Person                        |
+| Mehrere Haushalte          | Eine Person kann zu mehreren Haushalten gehören; der aktive Haushalt hängt an der Sitzung (`sessions.householdId`), gewechselt wird bewusst unter Einstellungen › Haushalt verwalten | Jedes Gerät bleibt in seinem Haushalt; Daten bleiben strikt getrennt               |
+| Aufgaben im Kalender       | Aufgaben bleiben in `todos`; mit `plannedDate` + `startMinute` (+ `durationMinutes`) erscheinen sie direkt als Kalendereintrag. Keine Kopie als Termin, kein Abgleich                | Eine Quelle der Wahrheit; Änderungen sind sofort überall sichtbar                  |
+| Planung vs. Fälligkeit     | `plannedDate` (wann ich es mache) und `dueDate` (bis wann es fertig sein muss) sind getrennte Spalten; Uhrzeit nur mit Datum (DB-Check)                                              | Planen verschiebt nie die Frist                                                    |
+| Ortszeit                   | Kalendertage als `DATE`, Uhrzeiten als Minuten seit 0 Uhr; erst im Browser zu Zeitpunkten (`localDateTime`)                                                                          | Sommerzeit und Tageswechsel ohne Rechenfehler                                      |
+| Gemeinsame Aufgaben        | `assigneeIds` (leer = alle), erledigt für alle mit `doneAt` und `doneById`                                                                                                           | Eine Aufgabe, nicht eine Kopie pro Person                                          |
+| Darstellung                | Ein gemeinsames Modell `AgendaEntry` für Termine und Aufgaben (`packages/shared/src/agenda.ts`), Einordnung der Startseite in `homeAgenda`                                           | Kalender, Startseite und Tests nutzen dieselbe Logik                               |
+| Projekte                   | Tabelle `projects`; Aufgaben verweisen optional mit `todos.projectId` darauf (Löschen setzt sie auf leer). Fortschritt wird bei jeder Abfrage gezählt                                | Aufgaben bleiben normale Aufgaben; kein zweiter Zähler, der auseinanderlaufen kann |
+| Ein Erstellen-Dialog       | Der Dialog legt Aufgaben an; ob sie im Kalender stehen, folgt allein aus ihrer Planung                                                                                               | Keine Vorab-Entscheidung für Nutzer, eine Quelle je Eintrag                        |
+| Mehrere Termine je Aufgabe | Termine einer Aufgabe in eigener Tabelle `todo_slots` (Tag, optional Uhrzeit und Dauer); `slots` ersetzt beim Ändern alle Termine                                                    | Eine Aufgabe, ein Erledigt, beliebig viele Kalendereinträge ohne Kopien            |
 
 ### Noch offen (bewusst später)
 
@@ -54,6 +62,11 @@ NestJS weiter. Dadurch sind keine CORS-Freigaben nötig und das Session-Cookie b
   Termine, die sich in einer Personen-Spalte überschneiden, liegen derzeit übereinander.
 - **Müllkalender** als externe Quelle, die automatisch Erinnerungen (`kind = REMINDER`, `source = EXTERNAL`) anlegt.
 - **Passkeys** als zusätzliche Anmeldemethode.
+- **Termine ziehen:** Bisher lassen sich nur Aufgaben im Kalender ziehen und in der Dauer
+  ändern; Termine (auch aus Google) ändert man im Termin.
+- **Wiederholungen** für Aufgaben und Termine.
+- **KI-Planung:** Gemeinsame Aufgaben in freie Zeiträume aller Beteiligten legen. Grundlage
+  ist schon da: `GET /api/todos/scheduled` und `AgendaEntry.occupies`.
 - **Echtzeit-Sync** (z. B. Einkaufsliste): zunächst Polling über TanStack Query, später SSE.
 - **MCP-Server:** als eigenes NestJS-Modul mit OAuth (nötig für externe Clients wie ChatGPT/Claude).
 
@@ -81,7 +94,7 @@ gebaut. Daten und Geschäftslogik bleiben damit unabhängig vom KI-Anbieter.
 **Stand:** Die KI-Leiste (Text, Spracheingabe, Bilder) ist in der App eingebaut und ruft
 `POST /api/ai/chat` auf. Der Endpunkt antwortet noch mit einem Hinweis. Als Nächstes folgen
 OpenAI mit Function Calling auf `TodosService`, `EventsService` und `ShoppingService`.
-Die Vorschläge auf Home (`GET /api/todos/suggestions`) kommen bis dahin aus einfachen Regeln.
+Die Vorschläge (`GET /api/todos/suggestions`) kommen bis dahin aus einfachen Regeln.
 
 ## Entwicklungsreihenfolge
 

@@ -265,6 +265,193 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
     ]);
   });
 
+  it('plant Aufgaben unabhängig von der Fälligkeit und zeigt sie im Kalenderzeitraum', async () => {
+    const headers = { cookie: ownerCookie };
+    const patch = (id: string, body: unknown, cookie = ownerCookie) =>
+      fetch(`${BASE}/todos/${id}`, json('PATCH', body, cookie));
+
+    // Ungeplante Aufgabe: nur der Titel
+    const created = await fetch(
+      `${BASE}/todos`,
+      json('POST', { title: 'Steuererklärung', dueDate: '2027-01-15' }, ownerCookie),
+    );
+    expect(created.status).toBe(201);
+    const task = (await created.json()) as { id: string };
+    expect(task).toMatchObject({ slots: [], assigneeIds: [] });
+
+    // Uhrzeit ohne Datum geht nicht, ebenso ein Termin über Mitternacht
+    expect((await patch(task.id, { slots: [{ startMinute: 600 }] })).status).toBe(400);
+    expect(
+      (
+        await patch(task.id, {
+          slots: [{ plannedDate: '2026-12-27', startMinute: 23 * 60, durationMinutes: 120 }],
+        })
+      ).status,
+    ).toBe(400);
+
+    // Nachträglich einplanen (Sonntag 10–12 Uhr): die Fälligkeit bleibt
+    const planned = await patch(task.id, {
+      slots: [{ plannedDate: '2026-12-27', startMinute: 600, durationMinutes: 120 }],
+    });
+    expect(await planned.json()).toMatchObject({
+      slots: [{ plannedDate: '2026-12-27', startMinute: 600, durationMinutes: 120 }],
+      dueDate: '2027-01-15',
+    });
+
+    // Mehrere Termine: zusätzlich Montag 14 Uhr; im Kalender an beiden Tagen, nur einmal je Abfrage
+    await patch(task.id, {
+      slots: [
+        { plannedDate: '2026-12-28', startMinute: 840, durationMinutes: 120 },
+        { plannedDate: '2026-12-27', startMinute: 600, durationMinutes: 120 },
+      ],
+    });
+    const inRange = (await (
+      await fetch(`${BASE}/todos/scheduled?from=2026-12-27&to=2026-12-28`, { headers })
+    ).json()) as { id: string; slots: unknown[] }[];
+    expect(inRange).toEqual([
+      expect.objectContaining({
+        id: task.id,
+        // sortiert nach Tag
+        slots: [
+          { plannedDate: '2026-12-27', startMinute: 600, durationMinutes: 120 },
+          { plannedDate: '2026-12-28', startMinute: 840, durationMinutes: 120 },
+        ],
+      }),
+    ]);
+
+    // Uhrzeit entfernen: ganztägig, Dauer weg
+    expect(
+      await (
+        await patch(task.id, {
+          slots: [{ plannedDate: '2026-12-28', startMinute: null, durationMinutes: 60 }],
+        })
+      ).json(),
+    ).toMatchObject({
+      slots: [{ plannedDate: '2026-12-28', startMinute: null, durationMinutes: null }],
+    });
+
+    // Planung entfernen: wieder ungeplant, Fälligkeit unverändert
+    expect(await (await patch(task.id, { slots: [] })).json()).toMatchObject({
+      slots: [],
+      dueDate: '2027-01-15',
+    });
+    expect(
+      (await (
+        await fetch(`${BASE}/todos/scheduled?from=2026-12-01&to=2027-01-31`, { headers })
+      ).json()) as unknown[],
+    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: task.id })]));
+  });
+
+  it('erledigt gemeinsame Aufgaben für alle und merkt sich, wer es war', async () => {
+    const members = (await (
+      await fetch(`${BASE}/household/members`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string; displayName: string }[];
+    const alex = members.find((m) => m.displayName === 'Alex')!.id;
+    const sam = members.find((m) => m.displayName === 'Sam')!.id;
+    const samLogin = await fetch(
+      `${BASE}/auth/login`,
+      json('POST', { email: 'sam@example.test', password: 'noch-ein-passwort' }),
+    );
+    const samCookie = sessionCookie(samLogin);
+
+    const created = (await (
+      await fetch(
+        `${BASE}/todos`,
+        json(
+          'POST',
+          {
+            title: 'Lodge aufräumen',
+            slots: [{ plannedDate: '2026-12-22', startMinute: 14 * 60, durationMinutes: 120 }],
+            assigneeIds: [alex, sam, sam],
+          },
+          ownerCookie,
+        ),
+      )
+    ).json()) as { id: string; assigneeIds: string[] };
+    expect(created.assigneeIds).toEqual([alex, sam]);
+
+    // Sam hakt ab: erledigt für alle, mit Person und Zeitpunkt
+    const done = (await (
+      await fetch(`${BASE}/todos/${created.id}`, json('PATCH', { done: true }, samCookie))
+    ).json()) as { done: boolean; doneById: string; doneAt: string };
+    expect(done).toMatchObject({ done: true, doneById: sam });
+    const seenByAlex = (await (
+      await fetch(`${BASE}/todos`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string; done: boolean }[];
+    expect(seenByAlex.find((t) => t.id === created.id)?.done).toBe(true);
+
+    // Nochmals abhaken ändert nichts, wieder öffnen löscht Person und Zeitpunkt
+    const again = (await (
+      await fetch(`${BASE}/todos/${created.id}`, json('PATCH', { done: true }, ownerCookie))
+    ).json()) as { doneById: string; doneAt: string };
+    expect(again).toMatchObject({ doneById: sam, doneAt: done.doneAt });
+    expect(
+      await (
+        await fetch(`${BASE}/todos/${created.id}`, json('PATCH', { done: false }, ownerCookie))
+      ).json(),
+    ).toMatchObject({ done: false, doneAt: null, doneById: null });
+
+    // Fremde Personen lassen sich nicht zuweisen
+    expect(
+      (
+        await fetch(
+          `${BASE}/todos`,
+          json(
+            'POST',
+            { title: 'x', assigneeIds: ['00000000-0000-4000-8000-000000000000'] },
+            ownerCookie,
+          ),
+        )
+      ).status,
+    ).toBe(400);
+  });
+
+  it('ordnet Aufgaben einem Termin zu, ohne dessen Zeit zu übernehmen', async () => {
+    const members = (await (
+      await fetch(`${BASE}/household/members`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string }[];
+    const event = (await (
+      await fetch(
+        `${BASE}/events`,
+        json(
+          'POST',
+          {
+            title: 'Weihnachtsessen',
+            startsAt: '2026-12-24T16:00:00.000Z',
+            endsAt: '2026-12-24T20:00:00.000Z',
+            participantIds: members.map((m) => m.id),
+          },
+          ownerCookie,
+        ),
+      )
+    ).json()) as { id: string };
+
+    for (const title of ['Einkaufen', 'Antipasti vorbereiten', 'Tisch decken']) {
+      const res = await fetch(
+        `${BASE}/todos`,
+        json('POST', { title, eventId: event.id }, ownerCookie),
+      );
+      expect(await res.json()).toMatchObject({ eventId: event.id, slots: [] });
+    }
+    const checklist = (await (
+      await fetch(`${BASE}/todos/by-event?eventId=${event.id}`, {
+        headers: { cookie: ownerCookie },
+      })
+    ).json()) as { title: string }[];
+    expect(checklist.map((t) => t.title)).toEqual([
+      'Einkaufen',
+      'Antipasti vorbereiten',
+      'Tisch decken',
+    ]);
+
+    // Termin löschen: die Aufgaben bleiben, nur ohne Verknüpfung
+    await fetch(`${BASE}/events/${event.id}`, json('DELETE', {}, ownerCookie));
+    const all = (await (
+      await fetch(`${BASE}/todos`, { headers: { cookie: ownerCookie } })
+    ).json()) as { title: string; eventId: string | null }[];
+    expect(all.find((t) => t.title === 'Tisch decken')?.eventId).toBeNull();
+  });
+
   /** Erste Einkaufsliste des Haushalts (wird beim ersten Abruf angelegt) */
   async function listId(): Promise<string> {
     const lists = (await (
@@ -467,6 +654,147 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
         )
       ).status,
     ).toBe(403);
+  });
+
+  it('speichert ein eigenes Emoji für den Avatar', async () => {
+    const meNow = async () =>
+      (await (await fetch(`${BASE}/auth/me`, { headers: { cookie: ownerCookie } })).json()) as {
+        user: { emoji: string | null };
+      };
+    expect((await meNow()).user.emoji).toBeNull();
+
+    const set = await fetch(`${BASE}/auth/me`, json('PATCH', { emoji: '👩‍🍳' }, ownerCookie));
+    expect(set.status).toBe(204);
+    expect((await meNow()).user.emoji).toBe('👩‍🍳');
+    const members = (await (
+      await fetch(`${BASE}/household/members`, { headers: { cookie: ownerCookie } })
+    ).json()) as { displayName: string; emoji: string | null }[];
+    expect(members.find((m) => m.displayName === 'Alex')?.emoji).toBe('👩‍🍳');
+
+    expect(
+      (await fetch(`${BASE}/auth/me`, json('PATCH', { emoji: 'Bär' }, ownerCookie))).status,
+    ).toBe(400);
+    expect(
+      (await fetch(`${BASE}/auth/me`, json('PATCH', { emoji: null }, ownerCookie))).status,
+    ).toBe(204);
+    expect((await meNow()).user.emoji).toBeNull();
+  });
+
+  it('ändert Name, E-Mail und Passwort und meldet andere Geräte ab', async () => {
+    const login = async (email: string, password: string) =>
+      fetch(`${BASE}/auth/login`, json('POST', { email, password }));
+    const other = sessionCookie(await login('sam@example.test', 'noch-ein-passwort'));
+    const current = sessionCookie(await login('sam@example.test', 'noch-ein-passwort'));
+
+    expect(
+      (
+        await fetch(
+          `${BASE}/auth/me`,
+          json('PATCH', { displayName: 'Samira', email: 'SAMIRA@example.test' }, current),
+        )
+      ).status,
+    ).toBe(204);
+    expect(
+      (await fetch(`${BASE}/auth/me`, json('PATCH', { email: 'alex@example.test' }, current)))
+        .status,
+    ).toBe(409);
+
+    // Falsches bisheriges Passwort
+    expect(
+      (
+        await fetch(
+          `${BASE}/auth/password`,
+          json('POST', { currentPassword: 'falsch', newPassword: 'ein-neues-passwort' }, current),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(
+          `${BASE}/auth/password`,
+          json(
+            'POST',
+            { currentPassword: 'noch-ein-passwort', newPassword: 'ein-neues-passwort' },
+            current,
+          ),
+        )
+      ).status,
+    ).toBe(204);
+
+    // Diese Sitzung bleibt, das andere Gerät ist abgemeldet
+    expect((await fetch(`${BASE}/auth/me`, { headers: { cookie: current } })).status).toBe(200);
+    expect((await fetch(`${BASE}/auth/me`, { headers: { cookie: other } })).status).toBe(401);
+    expect((await login('samira@example.test', 'ein-neues-passwort')).status).toBe(204);
+  });
+
+  it('lässt einen Haushalt verlassen, aber nie den letzten', async () => {
+    const me = async () =>
+      (await (await fetch(`${BASE}/auth/me`, { headers: { cookie: ownerCookie } })).json()) as {
+        households: { id: string; name: string }[];
+      };
+    const leave = (householdId: string) =>
+      fetch(`${BASE}/household/leave`, json('POST', { householdId }, ownerCookie));
+    const ferienhaus = (await me()).households.find((h) => h.name === 'Ferienhaus')!;
+
+    // Alex verwaltet das Ferienhaus allein (Sam ist nur Mitglied): nicht verlassen
+    expect((await leave(ferienhaus.id)).status).toBe(400);
+
+    // Eigener neuer Haushalt ohne andere Personen: auch nicht (Daten blieben verwaist)
+    await fetch(`${BASE}/household/new`, json('POST', { name: 'Testhaus' }, ownerCookie));
+    const testhaus = (await me()).households.find((h) => h.name === 'Testhaus')!;
+    expect((await leave(testhaus.id)).status).toBe(400);
+    expect((await leave('00000000-0000-4000-8000-000000000000')).status).toBe(404);
+  });
+
+  it('bündelt Aufgaben in Projekten und zählt den Fortschritt', async () => {
+    const post = async (path: string, body: unknown) =>
+      fetch(`${BASE}${path}`, json('POST', body, ownerCookie));
+    expect((await post('/projects', { name: '  ' })).status).toBe(400);
+    const project = (await (
+      await post('/projects', {
+        name: 'Garten gestalten',
+        color: 'green',
+        targetDate: '2027-05-01',
+      })
+    ).json()) as { id: string; taskCount: number };
+    expect(project.taskCount).toBe(0);
+
+    const ids: string[] = [];
+    for (const title of ['Beet anlegen', 'Zaun streichen', 'Kompost bauen']) {
+      const todo = (await (await post('/todos', { title, projectId: project.id })).json()) as {
+        id: string;
+        projectId: string;
+      };
+      expect(todo.projectId).toBe(project.id);
+      ids.push(todo.id);
+    }
+    await fetch(`${BASE}/todos/${ids[0]}`, json('PATCH', { done: true }, ownerCookie));
+
+    const list = (await (
+      await fetch(`${BASE}/projects`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string; taskCount: number; doneCount: number }[];
+    expect(list.find((p) => p.id === project.id)).toMatchObject({ taskCount: 3, doneCount: 1 });
+    const tasks = (await (
+      await fetch(`${BASE}/todos/by-project?projectId=${project.id}`, {
+        headers: { cookie: ownerCookie },
+      })
+    ).json()) as unknown[];
+    expect(tasks).toHaveLength(3);
+
+    // Fremdes Projekt wird abgelehnt
+    expect(
+      (await post('/todos', { title: 'X', projectId: '00000000-0000-4000-8000-000000000000' }))
+        .status,
+    ).toBe(404);
+
+    // Projekt löschen: Aufgaben bleiben, ohne Projekt
+    expect(
+      (await fetch(`${BASE}/projects/${project.id}`, json('DELETE', {}, ownerCookie))).status,
+    ).toBe(204);
+    const todo = (await (
+      await fetch(`${BASE}/todos`, { headers: { cookie: ownerCookie } })
+    ).json()) as { id: string; projectId: string | null }[];
+    expect(todo.find((t) => t.id === ids[1])?.projectId).toBeNull();
   });
 
   it('zeigt Google Kalender ohne Zugangsdaten als nicht eingerichtet', async () => {

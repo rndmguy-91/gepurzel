@@ -1,9 +1,8 @@
 import {
-  CalendarBlankIcon,
-  ForkKnifeIcon,
-  GearIcon,
-  HouseIcon,
-  ListChecksIcon,
+  CalendarCheckIcon,
+  GearSixIcon,
+  HouseSimpleIcon,
+  SunHorizonIcon,
   type Icon,
 } from '@phosphor-icons/react';
 import { NavLink } from 'react-router';
@@ -12,11 +11,10 @@ type Tab = { to: string; label: string; icon: Icon; end?: boolean };
 
 /** Die Hauptbereiche der App. Neue Bereiche (z. B. Wunschliste, Freizeit) kommen hier dazu. */
 export const TABS: Tab[] = [
-  { to: '/', label: 'Home', icon: HouseIcon, end: true },
-  { to: '/kalender', label: 'Kalender', icon: CalendarBlankIcon },
-  { to: '/todos', label: 'To-dos', icon: ListChecksIcon },
-  { to: '/essen', label: 'Essen', icon: ForkKnifeIcon },
-  { to: '/einstellungen', label: 'Einstellungen', icon: GearIcon },
+  { to: '/', label: 'Heute', icon: SunHorizonIcon, end: true },
+  { to: '/planung', label: 'Planung', icon: CalendarCheckIcon },
+  { to: '/haushalt', label: 'Haushalt', icon: HouseSimpleIcon },
+  { to: '/einstellungen', label: 'Einstellungen', icon: GearSixIcon },
 ];
 
 export function TabBar() {

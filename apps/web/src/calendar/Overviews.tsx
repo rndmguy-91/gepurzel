@@ -9,7 +9,7 @@ import {
   toIsoDate,
   WEEKDAYS_SHORT,
 } from '../lib/dates';
-import { eventsByDay, isShared } from './events';
+import { entryClass, eventsByDay } from './events';
 import type { CalendarEvent } from './layout';
 
 /** Höchstens so viele Einträge pro Tag, der Rest als „+n“. */
@@ -21,7 +21,7 @@ function DayEntries({ events }: { events: CalendarEvent[] }) {
   return (
     <span className="day-entries">
       {shown.map((event) => (
-        <span key={event.id} className={isShared(event) ? 'mini-event shared' : 'mini-event'}>
+        <span key={event.key} className={entryClass('mini-event', event)}>
           {event.title}
         </span>
       ))}

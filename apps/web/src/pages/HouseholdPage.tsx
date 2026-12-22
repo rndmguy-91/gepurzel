@@ -5,8 +5,8 @@ import {
   CaretRightIcon,
   CookingPotIcon,
   DotsThreeIcon,
+  HouseSimpleIcon,
   ListChecksIcon,
-  ForkKnifeIcon,
   PlusIcon,
 } from '@phosphor-icons/react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
@@ -21,35 +21,35 @@ import { ShoppingListSheet } from '../shopping/ShoppingListsPage';
 import { ItemTile, LAST_LIST_KEY } from '../shopping/ShoppingPage';
 
 const SECTIONS: ChipNode[] = [
+  { value: 'einkauf', label: 'Einkaufen' },
   { value: 'rezepte', label: 'Rezepte' },
   { value: 'wochenplan', label: 'Wochenplan' },
-  { value: 'einkauf', label: 'Einkauf' },
 ];
 
-const STORAGE_KEY = 'gepurzel.essen';
+const STORAGE_KEY = 'gepurzel.haushalt';
 
 function remember(path: string[]) {
   localStorage.setItem(STORAGE_KEY, path.join('/') || 'uebersicht');
 }
 
 /**
- * Bereich „Essen“: oben die Unterseiten als Chip-Reihe und rechts das Plus (ohne sichtbare
+ * Bereich „Haushalt“: oben die Unterseiten (Einkaufen, Rezepte, Wochenplan) als Chip-Reihe und rechts das Plus (ohne sichtbare
  * Überschrift, der Tab unten zeigt schon, wo man ist).
  * Der Tab öffnet wieder die zuletzt genutzte Unterseite (oder die Übersicht).
  */
-export function FoodPage() {
+export function HouseholdPage() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const path = pathname
-    .replace(/^\/essen\/?/, '')
+    .replace(/^\/haushalt\/?/, '')
     .split('/')
     .filter(Boolean);
 
-  const [creatingList, setCreatingList] = useState(false);
   const current = path.join('/');
   useEffect(() => remember(current ? current.split('/') : []), [current]);
+  const [creatingList, setCreatingList] = useState(false);
 
-  // Einkaufslisten als nächste Ebene unter „Einkauf“: Essen › Einkauf › Wocheneinkauf
+  // Einkaufslisten als nächste Ebene: Haushalt › Einkaufen › Wocheneinkauf
   const lists = useShoppingLists().data ?? [];
   const sections = SECTIONS.map((section) =>
     section.value === 'einkauf'
@@ -60,14 +60,14 @@ export function FoodPage() {
   return (
     <main className="page">
       <PageToolbar
-        title="Essen"
-        icon={ForkKnifeIcon}
+        title="Haushalt"
+        icon={HouseSimpleIcon}
         items={sections}
         path={path}
         onNavigate={(next) => {
-          // vorher merken: /essen leitet sonst sofort wieder auf die letzte Unterseite um
+          // vorher merken: /haushalt leitet sonst sofort wieder auf die letzte Unterseite um
           remember(next);
-          void navigate(['/essen', ...next].join('/'));
+          void navigate(['/haushalt', ...next].join('/'));
         }}
         action={
           <Menu
@@ -106,30 +106,30 @@ export function FoodPage() {
         onClose={() => setCreatingList(false)}
         onCreated={(list) => {
           remember(['einkauf', list.id]);
-          void navigate(`/essen/einkauf/${list.id}`);
+          void navigate(`/haushalt/einkauf/${list.id}`);
         }}
       />
     </main>
   );
 }
 
-/** /essen: zuletzt genutzte Unterseite, sonst die Übersicht */
-export function FoodIndex() {
+/** /haushalt: zuletzt genutzte Unterseite, sonst die Übersicht */
+export function HouseholdIndex() {
   const last = localStorage.getItem(STORAGE_KEY);
   if (last && last !== 'uebersicht' && SECTIONS.some((s) => last.startsWith(s.value))) {
     return <Navigate to={last} replace />;
   }
-  return <FoodOverview />;
+  return <HouseholdOverview />;
 }
 
 /** Wie viele Artikel die Übersicht zeigt; die letzte Kachel führt mit „…“ in die Liste */
 const PREVIEW_TILES = 5;
 
 /**
- * Startseite von Essen: oben das nächste Gericht der Woche, darunter eine Vorschau der
+ * Startseite von Haushalt: oben das nächste Gericht der Woche, darunter eine Vorschau der
  * Einkaufsliste (die zuletzt geöffnete, sonst die erste).
  */
-function FoodOverview() {
+function HouseholdOverview() {
   const navigate = useNavigate();
   const lists = useShoppingLists().data ?? [];
   const lastListId = localStorage.getItem(LAST_LIST_KEY);
@@ -140,7 +140,7 @@ function FoodOverview() {
     items.filter((i) => !i.done),
     store?.categoryOrder ?? standardCategoryOrder,
   );
-  const openList = () => list && void navigate(`einkauf/${list.id}`);
+  const openList = () => list && void navigate(`/haushalt/einkauf/${list.id}`);
 
   return (
     <div className="food-overview">

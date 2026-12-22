@@ -6,3 +6,5 @@ export * from './todos';
 export * from './shopping';
 export * from './ai';
 export * from './integrations';
+export * from './agenda';
+export * from './projects';

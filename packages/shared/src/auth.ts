@@ -37,11 +37,44 @@ export type SetupInput = z.infer<typeof setupSchema>;
 export const roleSchema = z.enum(['OWNER', 'MEMBER']);
 export type Role = z.infer<typeof roleSchema>;
 
+/**
+ * Ein einzelnes Emoji (auch mit Hautfarbe, Varianten oder zusammengesetzt wie 👩‍🍳),
+ * keine Buchstaben oder Zahlen.
+ */
+export const emojiSchema = z
+  .string()
+  .trim()
+  .max(16, 'Bitte nur ein Emoji wählen')
+  .regex(
+    /^\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic}\uFE0F?)*$/u,
+    'Bitte nur ein Emoji wählen',
+  );
+
 export const userSchema = z.object({
   id: z.string(),
   email: z.string(),
   displayName: z.string(),
+  /** selbst gewähltes Emoji für den Avatar, sonst null (dann Initialen) */
+  emoji: z.string().nullable(),
 });
+
+/**
+ * Eigenes Profil ändern (PATCH /api/auth/me): nur übergebene Felder ändern sich.
+ * `emoji: null` entfernt das Emoji wieder.
+ */
+export const updateProfileSchema = z.object({
+  displayName: displayNameSchema.optional(),
+  email: emailSchema.optional(),
+  emoji: emojiSchema.nullable().optional(),
+});
+export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
+
+/** Eigenes Passwort ändern: das bisherige muss stimmen */
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Bitte das bisherige Passwort eingeben'),
+  newPassword: passwordSchema,
+});
+export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
 export type User = z.infer<typeof userSchema>;
 
 export const householdRefSchema = z.object({

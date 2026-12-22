@@ -5,18 +5,23 @@ import {
   HttpCode,
   HttpException,
   HttpStatus,
+  Patch,
   Post,
   Req,
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import {
+  changePasswordSchema,
   loginSchema,
   setupSchema,
+  updateProfileSchema,
   type AuthStatus,
+  type ChangePasswordInput,
   type LoginInput,
   type Me,
   type SetupInput,
+  type UpdateProfileInput,
 } from '@gepurzel/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { InjectConfig } from '../config/config.module';
@@ -90,6 +95,26 @@ export class AuthController {
   @Get('me')
   me(@CurrentAuth() auth: AuthContext): Me {
     return this.auth.toMe(auth);
+  }
+
+  /** Eigenes Profil ändern: Name, E-Mail, Emoji des Avatars */
+  @Patch('me')
+  @HttpCode(204)
+  async updateMe(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(updateProfileSchema)) body: UpdateProfileInput,
+  ): Promise<void> {
+    await this.auth.updateProfile(auth.user.id, body);
+  }
+
+  /** Eigenes Passwort ändern; andere Geräte werden abgemeldet */
+  @Post('password')
+  @HttpCode(204)
+  async changePassword(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePasswordInput,
+  ): Promise<void> {
+    await this.auth.changePassword(auth.user.id, auth.sessionId, body);
   }
 
   private setSessionCookie(res: Response, token: string): void {

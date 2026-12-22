@@ -117,6 +117,11 @@
 
   /* ---------- Größen ---------- */
   --size-touch: 44px; /* Mindestgröße für Tippflächen (Apple-Richtlinie) */
+  --size-avatar: 44px; /* Profilbild oben im Tab „Mehr“ */
+  --size-avatar-sm: 32px; /* Avatar in Listen, z. B. Mitglieder */
+  --size-avatar-xs: 22px; /* Personen an Terminen und Aufgaben */
+  --size-timeline-time: 44px; /* Uhrzeit-Spalte im Tagesablauf */
+  --size-icon-xs: 14px;
   --size-icon-sm: 20px;
   --size-icon-md: 24px;
   --size-icon-lg: 40px;
@@ -125,6 +130,7 @@
 
   /* ---------- Bewegung, Ebenen ---------- */
   --duration-fast: 120ms;
+  --duration-collapse: 240ms; /* Auf- und Zuklappen von Kästen */
   --easing-standard: cubic-bezier(0.2, 0, 0, 1);
   --z-tabbar: 10;
   --z-sticky: 5;
@@ -135,7 +141,12 @@
 
   /* ---------- Kalender ---------- */
   /* feste Kopfzeile im Kalender (ohne Statusleiste): Abstand oben + Zeile mit Titel und Buttons */
-  --size-calendar-header: calc(var(--padding-page-top) + 44px);
+  --size-calendar-title: 40px;
+  /* fester Kopf im Kalender: Chip-Reihe von Planung + Titelzeile */
+  --size-calendar-header: calc(
+    var(--padding-page-top) + var(--size-chip) + var(--gap-sm) + var(--size-calendar-title) +
+      var(--space-2)
+  );
   --calendar-hour-height: 64px; /* Höhe einer Stunde in der Tagesansicht */
   --calendar-month-day-height: 96px; /* Tag im Monat: Zahl + bis zu drei Einträge + „+n“ */
   --calendar-gutter: 3rem; /* Breite der Uhrzeitspalte */

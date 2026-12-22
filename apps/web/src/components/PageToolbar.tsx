@@ -17,6 +17,7 @@ export function PageToolbar({
   path,
   onNavigate,
   action,
+  flat,
 }: {
   title: string;
   icon: Icon;
@@ -24,6 +25,8 @@ export function PageToolbar({
   path: string[];
   onNavigate: (path: string[]) => void;
   action?: ReactNode;
+  /** Bereiche der obersten Ebene immer zeigen (siehe ChipNav) */
+  flat?: boolean;
 }) {
   return (
     <header className="page-toolbar">
@@ -34,6 +37,7 @@ export function PageToolbar({
         items={items}
         path={path}
         onNavigate={onNavigate}
+        flat={flat}
       />
       {action}
     </header>

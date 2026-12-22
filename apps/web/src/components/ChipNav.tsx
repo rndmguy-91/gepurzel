@@ -13,6 +13,8 @@ export interface ChipNode {
  * - Nach dem Antippen: links ein Zurück-Chip, dann der gewählte Bereich (schwarz) und
  *   rechts daneben dessen Unterbereiche, falls es welche gibt.
  * Zurück geht immer genau eine Ebene nach oben.
+ * Mit `flat` (z. B. Planung) bleiben die Bereiche der obersten Ebene immer sichtbar, der
+ * gewählte ist schwarz; erst tiefere Ebenen (z. B. ein Projekt) zeigen den Zurück-Chip.
  * Passt die Reihe nicht auf den Bildschirm, scrollt sie seitlich und blendet rechts weich
  * aus, solange dort noch Chips verborgen sind.
  */
@@ -22,6 +24,7 @@ export function ChipNav({
   path,
   onNavigate,
   home,
+  flat = false,
 }: {
   label: string;
   /**
@@ -33,6 +36,8 @@ export function ChipNav({
   /** gewählte Bereiche von oben nach unten, z. B. ['rezepte', 'favoriten'] */
   path: string[];
   onNavigate: (path: string[]) => void;
+  /** oberste Ebene bleibt stehen, der gewählte Bereich ist hervorgehoben */
+  flat?: boolean;
 }) {
   // Gewählte Knoten entlang des Pfads auflösen
   const chain: ChipNode[] = [];
@@ -44,10 +49,11 @@ export function ChipNav({
     level = node.children ?? [];
   }
   const options = chain.length === 0 ? items : (chain.at(-1)?.children ?? []);
+  const showFlat = flat && chain.length <= 1;
 
   const ref = useRef<HTMLElement>(null);
   const [moreRight, setMoreRight] = useState(false);
-  const chipCount = chain.length + options.length;
+  const chipCount = showFlat ? items.length : chain.length + options.length;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -64,6 +70,49 @@ export function ChipNav({
 
   return (
     <nav ref={ref} className={moreRight ? 'chip-nav fade-right' : 'chip-nav'} aria-label={label}>
+      {showFlat ? (
+        <>
+          {home && (
+            <span className="chip-home" aria-hidden>
+              <home.icon className="icon-md" weight="fill" />
+            </span>
+          )}
+          {items.map((node) => {
+            const active = chain[0]?.value === node.value;
+            return (
+              <button
+                key={node.value}
+                type="button"
+                className={active ? 'chip selected' : 'chip'}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => onNavigate([node.value])}
+              >
+                {node.label}
+              </button>
+            );
+          })}
+        </>
+      ) : (
+        <ChipTrail home={home} chain={chain} options={options} onNavigate={onNavigate} />
+      )}
+    </nav>
+  );
+}
+
+/** Hierarchische Reihe: Icon bzw. Zurück, gewählte Bereiche, dann deren Unterbereiche */
+function ChipTrail({
+  home,
+  chain,
+  options,
+  onNavigate,
+}: {
+  home?: { icon: Icon; label: string };
+  chain: ChipNode[];
+  options: ChipNode[];
+  onNavigate: (path: string[]) => void;
+}) {
+  return (
+    <>
       {home && chain.length === 0 && (
         <button
           type="button"
@@ -107,6 +156,6 @@ export function ChipNav({
           {node.label}
         </button>
       ))}
-    </nav>
+    </>
   );
 }

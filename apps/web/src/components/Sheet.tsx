@@ -23,8 +23,12 @@ export function Sheet({
     if (!dialog) return;
     if (open && !dialog.open) {
       dialog.showModal();
-      // Erstes Feld mit data-autofocus fokussieren (showModal setzt den Fokus sonst auf „Schließen“)
-      dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+      // Erstes Feld mit data-autofocus fokussieren. Ohne eins den Sheet selbst: showModal setzt
+      // den Fokus sonst auf „Schließen“, das dann mit Fokusrahmen vorausgewählt aussieht
+      const target =
+        dialog.querySelector<HTMLElement>('[data-autofocus]') ??
+        dialog.querySelector<HTMLElement>('.sheet-body');
+      target?.focus({ preventScroll: true });
     }
     if (!open && dialog.open) dialog.close();
   }, [open]);
@@ -41,7 +45,7 @@ export function Sheet({
       }}
     >
       {open && (
-        <div className="sheet-body">
+        <div className="sheet-body" tabIndex={-1}>
           <header className="sheet-header">
             <h2>{title}</h2>
             <button type="button" className="icon-plain" aria-label="Schließen" onClick={onClose}>

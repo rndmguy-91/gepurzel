@@ -5,6 +5,7 @@ import { FormError } from '../components/FormError';
 import { Sheet } from '../components/Sheet';
 import { useDeleteEvent, useGoogleStatus, useMembers, useSaveEvent } from '../data/hooks';
 import { addDays, fromIsoDate, toIsoDate, toTimeInput } from '../lib/dates';
+import { EventTasks } from './EventTasks';
 
 /** Neuen Termin anlegen oder bestehenden bearbeiten. */
 export function EventSheet({
@@ -177,6 +178,8 @@ function EventForm({
         <span>Notiz</span>
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
       </label>
+
+      {event && <EventTasks eventId={event.id} />}
 
       {!event && google.data?.connected && (
         <label className="toggle-row">

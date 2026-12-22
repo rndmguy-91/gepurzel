@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { eventsByDay } from './events';
 
 const event = (id: string, start: Date, end: Date, allDay = false) => ({
+  type: 'event' as const,
   id,
+  key: `event:${id}`,
   title: id,
   start,
   end,
-  participantIds: ['a'],
+  personIds: ['a'],
   allDay,
+  done: false,
+  occupies: true,
+  slot: 0,
 });
 
 describe('eventsByDay', () => {

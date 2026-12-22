@@ -9,6 +9,7 @@ import { HealthModule } from './health/health.module';
 import { HouseholdModule } from './household/household.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ShoppingModule } from './shopping/shopping.module';
+import { ProjectsModule } from './projects/projects.module';
 import { TodosModule } from './todos/todos.module';
 
 /**
@@ -25,6 +26,7 @@ import { TodosModule } from './todos/todos.module';
     GoogleModule,
     CalendarModule,
     TodosModule,
+    ProjectsModule,
     ShoppingModule,
     AiModule,
   ],

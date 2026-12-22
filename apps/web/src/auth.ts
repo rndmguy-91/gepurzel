@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AuthStatus,
+  ChangePasswordInput,
   CreateHouseholdInput,
   LoginInput,
   Me,
   SetupInput,
   SwitchHouseholdInput,
+  UpdateProfileInput,
 } from '@gepurzel/shared';
 import { api, ApiError } from './api';
 
@@ -55,7 +57,12 @@ export function useLogout() {
 }
 
 /** Gerätespeicher, der sich auf Daten eines Haushalts bezieht (Liste, Markt, letzte Unterseite) */
-const HOUSEHOLD_STORAGE_KEYS = ['gepurzel.essen', 'gepurzel.einkaufsliste', 'gepurzel.markt'];
+const HOUSEHOLD_STORAGE_KEYS = [
+  'gepurzel.haushalt',
+  'gepurzel.essen',
+  'gepurzel.einkaufsliste',
+  'gepurzel.markt',
+];
 
 /**
  * Nach einem Haushaltswechsel: alle Daten des bisherigen Haushalts verwerfen und die
@@ -77,3 +84,26 @@ export const useSwitchHousehold = () =>
   useHouseholdChange<SwitchHouseholdInput>('/household/switch');
 
 export const useCreateHousehold = () => useHouseholdChange<CreateHouseholdInput>('/household/new');
+
+/** Haushalt verlassen; war es der gerade gewählte, geht es im ersten anderen weiter */
+export const useLeaveHousehold = () => useHouseholdChange<SwitchHouseholdInput>('/household/leave');
+
+/** Eigenes Passwort ändern (andere Geräte werden abgemeldet) */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (input: ChangePasswordInput) =>
+      api('/auth/password', { method: 'POST', body: input }),
+  });
+}
+
+/** Eigenes Profil ändern: Name, E-Mail, Emoji */
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateProfileInput) => api('/auth/me', { method: 'PATCH', body: input }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+      await queryClient.invalidateQueries({ queryKey: ['household', 'members'] });
+    },
+  });
+}

@@ -20,6 +20,7 @@ export const memberSchema = z.object({
   id: z.string(),
   email: z.string(),
   displayName: z.string(),
+  emoji: z.string().nullable(),
   role: roleSchema,
 });
 export type Member = z.infer<typeof memberSchema>;

@@ -50,4 +50,14 @@ export class HouseholdController {
   ): Promise<void> {
     await this.household.createHousehold(auth.sessionId, auth.user.id, body);
   }
+
+  /** Diesen oder einen anderen eigenen Haushalt verlassen */
+  @Post('leave')
+  @HttpCode(204)
+  async leave(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(switchHouseholdSchema)) body: SwitchHouseholdInput,
+  ): Promise<void> {
+    await this.household.leaveHousehold(auth.user.id, body.householdId);
+  }
 }

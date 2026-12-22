@@ -1,14 +1,10 @@
-/** Ein Termin, wie ihn die Tagesansicht braucht. Kommt später aus der API. */
-export type CalendarEvent = {
-  id: string;
-  title: string;
-  start: Date;
-  end: Date;
-  /** IDs der beteiligten Personen. Mehrere Personen = gemeinsamer Termin. */
-  participantIds: string[];
-  /** Ganztägig: steht über der Zeitachse statt darin */
-  allDay?: boolean;
-};
+import type { AgendaEntry } from '@gepurzel/shared';
+
+/**
+ * Ein Eintrag der Kalenderansichten: Termin oder eingeplante Aufgabe (gemeinsames Modell
+ * aus @gepurzel/shared, `type` unterscheidet). Leere `personIds` = alle Personen.
+ */
+export type CalendarEvent = AgendaEntry;
 
 /** Position eines Termins im Raster: Minuten ab Tagesbeginn und Spaltenbereich. */
 export type PositionedEvent = {
@@ -21,6 +17,12 @@ export type PositionedEvent = {
 };
 
 const MINUTES_PER_DAY = 24 * 60;
+
+/** Spalten, in denen ein Eintrag liegt; ohne Personen (Aufgabe für alle) in allen */
+export function columnsOf(event: Pick<AgendaEntry, 'personIds'>, columnIds: string[]): number[] {
+  if (event.personIds.length === 0) return columnIds.map((_, index) => index);
+  return event.personIds.map((id) => columnIds.indexOf(id)).filter((index) => index >= 0);
+}
 /** Sehr kurze Termine bekommen trotzdem eine lesbare Mindesthöhe. */
 export const MIN_EVENT_MINUTES = 20;
 
@@ -52,9 +54,7 @@ export function layoutDay(
       (event) => !event.allDay && event.start.getTime() < dayEnd && event.end.getTime() > dayStart,
     )
     .flatMap((event) => {
-      const columns = event.participantIds
-        .map((id) => columnIds.indexOf(id))
-        .filter((index) => index >= 0);
+      const columns = columnsOf(event, columnIds);
       if (columns.length === 0) return [];
 
       const startMinute = minutesIntoDay(event.start, day);

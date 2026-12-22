@@ -6,6 +6,9 @@ import type {
   CalendarEventInput,
   GoogleStatus,
   Member,
+  ProjectDto,
+  ProjectInput,
+  ProjectUpdate,
   ShoppingArticleDto,
   ShoppingItemDto,
   ShoppingItemInput,
@@ -19,6 +22,7 @@ import type {
   TodoSuggestion,
   TodoUpdate,
 } from '@gepurzel/shared';
+import { normalizeSlots } from '@gepurzel/shared';
 import { api } from '../api';
 
 /* ---------- Haushalt ---------- */
@@ -62,10 +66,50 @@ export function useDeleteEvent() {
   });
 }
 
-/* ---------- To-dos ---------- */
+/* ---------- Aufgaben ---------- */
+
+/** Nach jeder Änderung an Aufgaben: alle Aufgabenansichten und der Projektfortschritt */
+function invalidateTasks(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: ['projects'] });
+  return queryClient.invalidateQueries({ queryKey: ['todos'] });
+}
+
+// Schlüssel: ['todos','list'], ['todos','scheduled',von,bis], ['todos','event',id],
+// ['todos','suggestions',tag]. Ein invalidate auf ['todos'] aktualisiert alle Ansichten:
+// Aufgabenliste, Kalender, Checkliste im Termin und Startseite.
 
 export const useTodos = () =>
-  useQuery({ queryKey: ['todos'], queryFn: () => api<TodoDto[]>('/todos') });
+  useQuery({
+    queryKey: ['todos', 'list'],
+    queryFn: () => api<TodoDto[]>('/todos'),
+    refetchInterval: 60_000,
+  });
+
+/** Eingeplante Aufgaben für den Kalender (Tage einschließlich) */
+export function useScheduledTodos(from: string, to: string) {
+  return useQuery({
+    queryKey: ['todos', 'scheduled', from, to],
+    queryFn: () =>
+      api<TodoDto[]>(`/todos/scheduled?${new URLSearchParams({ from, to }).toString()}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Alle Aufgaben eines Projekts, auch erledigte */
+export const useProjectTodos = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ['todos', 'project', projectId],
+    queryFn: () => api<TodoDto[]>(`/todos/by-project?projectId=${projectId ?? ''}`),
+    enabled: Boolean(projectId),
+  });
+
+/** Aufgaben eines Termins (Checkliste) */
+export const useEventTodos = (eventId: string | undefined) =>
+  useQuery({
+    queryKey: ['todos', 'event', eventId],
+    queryFn: () => api<TodoDto[]>(`/todos/by-event?eventId=${eventId ?? ''}`),
+    enabled: Boolean(eventId),
+  });
 
 export const useTodoSuggestions = (day: string, enabled: boolean) =>
   useQuery({
@@ -81,33 +125,94 @@ export function useSaveTodo() {
       id
         ? api<TodoDto>(`/todos/${id}`, { method: 'PATCH', body: input })
         : api<TodoDto>('/todos', { method: 'POST', body: input }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['todos'] }),
+    onSuccess: () => invalidateTasks(queryClient),
   });
 }
 
-/** Abhaken mit sofortiger Anzeige (optimistisch), ohne auf den Server zu warten. */
-export function useToggleTodo() {
+/** Änderung so anwenden, wie die API sie speichert (für die sofortige Anzeige) */
+function applyPatch(todo: TodoDto, patch: TodoUpdate): TodoDto {
+  const next = { ...todo };
+  for (const key of [
+    'title',
+    'notes',
+    'dueDate',
+    'color',
+    'eventId',
+    'projectId',
+    'kind',
+  ] as const) {
+    if (patch[key] !== undefined) (next as Record<string, unknown>)[key] = patch[key];
+  }
+  if (patch.assigneeIds) next.assigneeIds = patch.assigneeIds;
+  if (patch.slots !== undefined) {
+    const slots = normalizeSlots(patch.slots);
+    if (slots.ok) next.slots = slots.value;
+  }
+  if (patch.done !== undefined && patch.done !== todo.done) {
+    next.done = patch.done;
+    next.doneAt = patch.done ? new Date().toISOString() : null;
+  }
+  return next;
+}
+
+/**
+ * Teiländerung mit sofortiger Anzeige in allen Ansichten (abhaken, einplanen, verschieben,
+ * Planung entfernen), ohne auf den Server zu warten.
+ */
+export function usePatchTodo() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, done }: { id: string; done: boolean }) =>
-      api<TodoDto>(`/todos/${id}`, { method: 'PATCH', body: { done } }),
-    onMutate: async ({ id, done }) => {
-      await queryClient.cancelQueries({ queryKey: ['todos'], exact: true });
-      queryClient.setQueryData<TodoDto[]>(['todos'], (todos) =>
-        todos?.map((t) =>
-          t.id === id ? { ...t, done, doneAt: done ? new Date().toISOString() : null } : t,
-        ),
+    mutationFn: ({ id, patch }: { id: string; patch: TodoUpdate }) =>
+      api<TodoDto>(`/todos/${id}`, { method: 'PATCH', body: patch }),
+    onMutate: async ({ id, patch }) => {
+      await queryClient.cancelQueries({ queryKey: ['todos'] });
+      queryClient.setQueriesData<TodoDto[]>({ queryKey: ['todos'] }, (todos) =>
+        Array.isArray(todos) ? todos.map((t) => (t.id === id ? applyPatch(t, patch) : t)) : todos,
       );
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['todos'] }),
+    onSettled: () => invalidateTasks(queryClient),
   });
+}
+
+/** Abhaken bzw. wieder öffnen (für alle Zuständigen gemeinsam) */
+export function useToggleTodo() {
+  const patch = usePatchTodo();
+  return {
+    ...patch,
+    mutate: ({ id, done }: { id: string; done: boolean }) => patch.mutate({ id, patch: { done } }),
+  };
 }
 
 export function useDeleteTodo() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<void>(`/todos/${id}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['todos'] }),
+    onSuccess: () => invalidateTasks(queryClient),
+  });
+}
+
+/* ---------- Projekte ---------- */
+
+export const useProjects = () =>
+  useQuery({ queryKey: ['projects'], queryFn: () => api<ProjectDto[]>('/projects') });
+
+export function useSaveProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: string; input: ProjectInput | ProjectUpdate }) =>
+      id
+        ? api<ProjectDto>(`/projects/${id}`, { method: 'PATCH', body: input })
+        : api<ProjectDto>('/projects', { method: 'POST', body: input }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
+  });
+}
+
+/** Löscht ein Projekt; seine Aufgaben bleiben (ohne Projekt) */
+export function useDeleteProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/projects/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateTasks(queryClient),
   });
 }
 

@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { CalendarBlankIcon, UsersIcon } from '@phosphor-icons/react';
-import type { CalendarEventDto, Me } from '@gepurzel/shared';
+import { toAgendaEntries, type CalendarEventDto, type Me, type TodoDto } from '@gepurzel/shared';
 import { DayView, type CalendarColumn } from '../calendar/DayView';
 import { EventSheet } from '../calendar/EventSheet';
-import { eventsByDay, toCalendarEvents } from '../calendar/events';
+import { eventsByDay } from '../calendar/events';
+import type { CalendarEvent } from '../calendar/layout';
 import { InfiniteScroller } from '../calendar/InfiniteScroller';
 import { MonthSection, WeekdayHeader, WeekView, YearSection } from '../calendar/Overviews';
-import { AddButton } from '../components/AddButton';
 import { Menu } from '../components/Menu';
-import { useEvents, useMembers } from '../data/hooks';
+import {
+  useEvents,
+  useMembers,
+  usePatchTodo,
+  useScheduledTodos,
+  useToggleTodo,
+} from '../data/hooks';
 import {
   addDays,
   addMonths,
@@ -24,6 +30,9 @@ import {
 } from '../lib/dates';
 import { usePinch, useSwipe } from '../lib/gestures';
 import { withTransition, type TransitionKind } from '../lib/viewTransition';
+import { suggestedStart } from '../todos/schedule';
+import { TodoSheet } from '../todos/TodoSheet';
+import { useCreateDefaults, usePlanning } from './PlanningPage';
 
 type Mode = 'geteilt' | 'kalender';
 /** Zoomstufen der normalen Kalenderansicht, von grob nach fein */
@@ -80,7 +89,12 @@ function stateFromParams(params: URLSearchParams): CalendarState {
   };
 }
 
+/**
+ * Planung › Kalender. Oben die Chip-Reihe von Planung mit dem gemeinsamen Plus, darunter
+ * (beides fest beim Scrollen) Monat, Woche oder Tag und der Wechsel der Ansicht.
+ */
 export function CalendarPage({ me }: { me: Me }) {
+  const { toolbar, openCreate } = usePlanning();
   const [params, setParams] = useSearchParams();
   // Eigener Zustand statt direkt der URL: nur so lässt sich der Wechsel synchron rendern
   // und damit animieren. Die URL wird nachgeführt (Link teilen, Neuladen).
@@ -119,12 +133,21 @@ export function CalendarPage({ me }: { me: Me }) {
   }, [level, day, loaded]);
 
   const events = useEvents(from, to);
+  // Eingeplante Aufgaben desselben Zeitraums: erscheinen direkt aus dem Aufgaben-Datensatz
+  const tasks = useScheduledTodos(toIsoDate(from), toIsoDate(addDays(to, -1)));
   const members = useMembers();
-  const calendarEvents = useMemo(() => toCalendarEvents(events.data), [events.data]);
+  const toggleTask = useToggleTodo();
+  const patchTask = usePatchTodo();
+  const calendarEvents = useMemo(
+    () => toAgendaEntries(events.data, tasks.data),
+    [events.data, tasks.data],
+  );
   const byDay = useMemo(() => eventsByDay(calendarEvents), [calendarEvents]);
-  const [sheet, setSheet] = useState<{ open: boolean; event: CalendarEventDto | null }>({
+  // Bearbeiten bestehender Einträge; Neues legt das gemeinsame Plus von Planung an
+  const [sheet, setSheet] = useState<CalendarEventDto | null>(null);
+  const [taskSheet, setTaskSheet] = useState<{ open: boolean; task: TodoDto | null }>({
     open: false,
-    event: null,
+    task: null,
   });
 
   const go = useCallback(
@@ -202,9 +225,49 @@ export function CalendarPage({ me }: { me: Me }) {
   const columns: CalendarColumn[] = [...(members.data ?? [])]
     .sort((a, b) => Number(b.id === me.user.id) - Number(a.id === me.user.id))
     .map((m) => ({ id: m.id, name: m.displayName }));
-  const singleColumnEvents = calendarEvents.map((e) => ({ ...e, participantIds: ['alle'] }));
-  const openEvent = (id: string) =>
-    setSheet({ open: true, event: events.data?.find((e) => e.id === id) ?? null });
+  const singleColumnEvents = calendarEvents.map((e) => ({ ...e, personIds: ['alle'] }));
+  // Aufgaben des Tages ohne Uhrzeit (stehen über der Zeitachse)
+  const dayTasks = (tasks.data ?? []).filter((t) =>
+    t.slots.some((s) => s.plannedDate === toIsoDate(day) && s.startMinute === null),
+  );
+  const openEntry = (entry: CalendarEvent) => {
+    if (entry.type === 'task') {
+      const task = tasks.data?.find((t) => t.id === entry.id);
+      if (task) setTaskSheet({ open: true, task });
+      return;
+    }
+    setSheet(events.data?.find((e) => e.id === entry.id) ?? null);
+  };
+  const onToggleTask = (id: string, done: boolean) => toggleTask.mutate({ id, done });
+  const openTask = (task: TodoDto) => setTaskSheet({ open: true, task });
+  const dayLevel = level === 'geteilt' || level === 'tag';
+  const sheetDay = dayLevel ? day : startOfDay(new Date());
+  // Plus im Kalender: für den gezeigten Tag (in Tagesansichten mit der nächsten freien Zeit)
+  useCreateDefaults(() => ({
+    kind: 'event',
+    schedule: {
+      plannedDate: toIsoDate(sheetDay),
+      startMinute: dayLevel ? suggestedStart(toIsoDate(sheetDay)) : null,
+      durationMinutes: dayLevel ? 60 : null,
+    },
+  }));
+  // Tippen auf eine freie Uhrzeit: neuer Eintrag genau dort
+  const createAt = (minute: number) =>
+    openCreate({
+      kind: 'event',
+      schedule: { plannedDate: toIsoDate(day), startMinute: minute, durationMinutes: 60 },
+    });
+  // Ziehen bzw. Dauer ändern einer Aufgabe im Raster
+  // Nur der gezogene Termin ändert sich, die anderen Termine der Aufgabe bleiben
+  const moveTask = (key: string, startMinute: number, durationMinutes: number) => {
+    const entry = calendarEvents.find((e) => e.key === key);
+    const task = tasks.data?.find((t) => t.id === entry?.id);
+    if (!entry || !task) return;
+    const slots = task.slots.map((s, i) =>
+      i === entry.slot ? { ...s, startMinute, durationMinutes } : s,
+    );
+    patchTask.mutate({ id: task.id, patch: { slots } });
+  };
   const CurrentModeIcon = mode === 'geteilt' ? UsersIcon : CalendarBlankIcon;
 
   /** Zu heute: im Kalender-Modus der Monat mit dem heutigen Tag, in der geteilten Ansicht der Tag */
@@ -217,15 +280,16 @@ export function CalendarPage({ me }: { me: Me }) {
   return (
     <main className="page calendar-page">
       <header className="calendar-header">
-        <button
-          type="button"
-          className="calendar-title"
-          onClick={goToday}
-          title="Zu heute springen"
-        >
-          <h1>{title}</h1>
-        </button>
-        <div className="calendar-actions">
+        {toolbar}
+        <div className="calendar-title-row">
+          <button
+            type="button"
+            className="calendar-title"
+            onClick={goToday}
+            title="Zu heute springen"
+          >
+            <h2>{title}</h2>
+          </button>
           <Menu
             label="Ansicht wählen"
             triggerClassName="fab secondary"
@@ -236,7 +300,6 @@ export function CalendarPage({ me }: { me: Me }) {
               go({ mode: value, zoom: value === 'kalender' ? 'monat' : zoom, day })
             }
           />
-          <AddButton label="Neuer Termin" onClick={() => setSheet({ open: true, event: null })} />
         </div>
       </header>
 
@@ -246,14 +309,29 @@ export function CalendarPage({ me }: { me: Me }) {
         onPointerDown={(e) => (lastPointer.current = { x: e.clientX, y: e.clientY })}
       >
         {level === 'geteilt' && columns.length > 0 && (
-          <DayView day={day} columns={columns} events={calendarEvents} onEventClick={openEvent} />
+          <DayView
+            day={day}
+            columns={columns}
+            events={calendarEvents}
+            dayTasks={dayTasks}
+            onEntryClick={openEntry}
+            onTaskClick={openTask}
+            onToggleTask={onToggleTask}
+            onCreateAt={createAt}
+            onMoveTask={moveTask}
+          />
         )}
         {level === 'tag' && (
           <DayView
             day={day}
             columns={[{ id: 'alle', name: 'Alle' }]}
             events={singleColumnEvents}
-            onEventClick={openEvent}
+            dayTasks={dayTasks.map((t) => ({ ...t, assigneeIds: [] }))}
+            onEntryClick={openEntry}
+            onTaskClick={openTask}
+            onToggleTask={onToggleTask}
+            onCreateAt={createAt}
+            onMoveTask={moveTask}
           />
         )}
         {level === 'woche' && (
@@ -307,11 +385,16 @@ export function CalendarPage({ me }: { me: Me }) {
       </button>
 
       <EventSheet
-        open={sheet.open}
+        open={sheet !== null}
         me={me}
-        event={sheet.event}
-        defaultDay={level === 'geteilt' || level === 'tag' ? day : startOfDay(new Date())}
-        onClose={() => setSheet({ open: false, event: null })}
+        event={sheet}
+        defaultDay={sheetDay}
+        onClose={() => setSheet(null)}
+      />
+      <TodoSheet
+        open={taskSheet.open}
+        todo={taskSheet.task}
+        onClose={() => setTaskSheet({ open: false, task: null })}
       />
     </main>
   );

@@ -1,5 +1,5 @@
 import { BellRingingIcon, CheckIcon } from '@phosphor-icons/react';
-import type { Member, TodoDto } from '@gepurzel/shared';
+import { currentSlot, type Member, type TodoDto } from '@gepurzel/shared';
 import { useToggleTodo } from '../data/hooks';
 import { fromIsoDate, relativeDayLabel, toIsoDate } from '../lib/dates';
 
@@ -23,8 +23,10 @@ export function ReminderStrip({
   return (
     <section className="reminder-strip" aria-label="Wichtige Erinnerungen">
       {reminders.map((todo) => {
-        const assignee = members?.find((m) => m.id === todo.assigneeId);
-        const overdue = todo.dueDate !== null && todo.dueDate < today;
+        const assignees = members?.filter((m) => todo.assigneeIds.includes(m.id)) ?? [];
+        // Erinnerungen tragen ihren Tag als Planung (früher „dueDate“) oder als Fälligkeit
+        const since = todo.dueDate ?? currentSlot(todo, today)?.plannedDate ?? null;
+        const overdue = since !== null && since < today;
         return (
           <article key={todo.id} className="reminder-card" data-color={todo.color ?? 'none'}>
             <button type="button" className="reminder-body" onClick={() => onOpen(todo)}>
@@ -32,10 +34,8 @@ export function ReminderStrip({
               <strong>{todo.title}</strong>
               <small>
                 {[
-                  overdue && todo.dueDate
-                    ? `seit ${relativeDayLabel(fromIsoDate(todo.dueDate))}`
-                    : 'Heute',
-                  assignee?.displayName,
+                  overdue && since ? `seit ${relativeDayLabel(fromIsoDate(since))}` : 'Heute',
+                  assignees.map((m) => m.displayName).join(', '),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
