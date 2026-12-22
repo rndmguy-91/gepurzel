@@ -132,7 +132,8 @@ rechts der Pfeil zum Auf- und Zuklappen (weich animiert, ohne bei „Bewegung re
 | nur Termin       | reine Termine ohne Häkchen (einer je Termin-Abschnitt)        |
 
 **Termin** (`todos/SchedulePicker.tsx`): je Termin die Felder Datum, Beginn und Ende (gleich
-gestaltet) und „Ganztägig“ (an = am Tag ohne Uhrzeit). Darunter, unter einer Trennlinie,
+gestaltet), darunter die Dauer als Schnellwahl (15 Min., 30 Min., 1 Std., 2 Std.) und
+„Ganztägig“ (an = am Tag ohne Uhrzeit). Darunter, unter einer Trennlinie bis zum Rand,
 „Weiteren Termin hinzufügen“: hängt einen Abschnitt an (einen Tag nach dem letzten, gleiche
 Zeit); ab zwei Terminen hat jeder ein ✕. Ein reiner Termin braucht kein „Wer?“: sichtbar ist
 er im ganzen Haushalt, zugeordnet der Person, die ihn anlegt. **Aufgabe**: Für wen?, Projekt. Darunter
@@ -265,3 +266,24 @@ das Feld leert sich sofort und die Tastatur bleibt offen. Vorschläge stehen in 
 darüber (`panel`). Die Seite braucht `has-composer`, damit unten nichts verdeckt wird.
 In einem Formular (Aufgaben im Termin) gibt es dieselbe Leiste an Ort und Stelle (`inline`);
 Enter speichert dort nur die Aufgabe, nicht den Termin.
+
+## Zum Aktualisieren ziehen (`components/PullToRefresh.tsx`)
+
+Auf jeder Seite: ganz oben die Seite mit einem Finger nach unten ziehen. Oben erscheint ein
+Kreis mit Pfeil, der dem Finger folgt; dreht sich der Pfeil nach oben, reicht die Strecke.
+Loslassen lädt alle gerade angezeigten Daten neu, der Kreis dreht sich solange (mindestens
+kurz, damit man es sieht). Gilt auch in scrollbaren Bereichen (Kalender), wenn sie ganz oben
+stehen. Nicht in Sheets, Eingabefeldern und der Leiste unten; Pinch-Zoom und das Ziehen von
+Aufgaben im Kalender haben Vorrang. Das eigene Neuladen bzw. Federn des Browsers ist aus
+(`overscroll-behavior-y: none`).
+
+## Uhrzeit eingeben (`components/TimeInput.tsx`)
+
+Kein Auswahlrad: zwei Zahlenfelder (Stunden : Minuten) mit der Zahlentastatur. Erst zwei
+Ziffern Stunden, dann springt der Cursor zu den Minuten, die mit „00“ vorbelegt sind; die Zeit
+gilt schon nach den Stunden (15 → 15:00). Nach zwei Minutenziffern schließt die Tastatur.
+Eine Ziffer ab 3 bei Stunden (ab 6 bei Minuten) reicht: 9 → 09. Die erste Ziffer nach dem
+Antippen ersetzt den alten Inhalt. Wohin man auch tippt (auch auf die Minuten), die Eingabe
+beginnt bei den Stunden; Rücktaste im leeren Minutenfeld springt zu den Stunden. Die Ziffern
+stehen eng und halbfett (wie Beschriftungen).
+Gilt für alle Uhrzeiten (Termin-Kasten, Termin bearbeiten).

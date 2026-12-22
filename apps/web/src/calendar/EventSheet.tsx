@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { GoogleLogoIcon } from '@phosphor-icons/react';
 import { calendarEventInputSchema, type CalendarEventDto, type Me } from '@gepurzel/shared';
 import { FormError } from '../components/FormError';
+import { TimeInput } from '../components/TimeInput';
 import { Sheet } from '../components/Sheet';
 import { useDeleteEvent, useGoogleStatus, useMembers, useSaveEvent } from '../data/hooks';
 import { addDays, fromIsoDate, toIsoDate, toTimeInput } from '../lib/dates';
@@ -158,14 +159,8 @@ function EventForm({
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
           <div className="field-pair">
-            <label className="field">
-              <span>Beginn</span>
-              <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>Ende</span>
-              <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
-            </label>
+            <TimeInput label="Beginn" value={startTime} onChange={setStartTime} />
+            <TimeInput label="Ende" value={endTime} onChange={setEndTime} />
           </div>
         </>
       )}

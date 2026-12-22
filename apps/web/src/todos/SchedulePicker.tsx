@@ -13,12 +13,21 @@ import {
 } from '@gepurzel/shared';
 import { FormError } from '../components/FormError';
 import { Sheet } from '../components/Sheet';
+import { TimeInput } from '../components/TimeInput';
 import { ToggleBox } from '../components/ToggleBox';
 import { usePatchTodo } from '../data/hooks';
 import { scheduleLabel, suggestedStart } from './schedule';
 
 /** Dauer, wenn man „Ganztägig“ ausschaltet */
 const DEFAULT_DURATION = 60;
+
+/** Schnellwahl für die Dauer (setzt das Ende) */
+const DURATIONS = [
+  { label: '15 Min.', minutes: 15 },
+  { label: '30 Min.', minutes: 30 },
+  { label: '1 Std.', minutes: 60 },
+  { label: '2 Std.', minutes: 120 },
+];
 
 const todaySlot = (): TaskSlot => ({
   plannedDate: localIsoDate(new Date()),
@@ -125,42 +134,51 @@ function SlotFields({ value, onChange }: { value: TaskSlot; onChange: (value: Ta
 
       {!allDay && (
         <div className="field-pair">
-          <label className="field">
-            <span>Beginn</span>
-            <input
-              type="time"
-              value={minuteToTime(startMinute)}
-              onChange={(e) => {
-                const minute = timeToMinute(e.target.value);
-                if (minute === null) return;
-                // Dauer behalten, aber nicht über Mitternacht hinaus
-                const keep = Math.min(
-                  durationMinutes ?? DEFAULT_DURATION,
-                  MINUTES_PER_DAY - minute,
-                );
-                set({ startMinute: minute, durationMinutes: keep || null });
-              }}
-            />
-          </label>
-          <label className="field">
-            <span>Ende</span>
-            <input
-              type="time"
-              value={
-                endMinute === null || durationMinutes === null
-                  ? ''
-                  : minuteToTime(endMinute % MINUTES_PER_DAY)
-              }
-              onChange={(e) => {
-                const minute = timeToMinute(e.target.value);
-                // Ende vor dem Beginn: ohne Ende (nur Startzeit)
-                set({
-                  durationMinutes:
-                    minute === null || minute <= startMinute ? null : minute - startMinute,
-                });
-              }}
-            />
-          </label>
+          <TimeInput
+            label="Beginn"
+            value={minuteToTime(startMinute)}
+            onChange={(time) => {
+              const minute = timeToMinute(time);
+              if (minute === null) return;
+              // Dauer behalten, aber nicht über Mitternacht hinaus
+              const keep = Math.min(durationMinutes ?? DEFAULT_DURATION, MINUTES_PER_DAY - minute);
+              set({ startMinute: minute, durationMinutes: keep || null });
+            }}
+          />
+          <TimeInput
+            label="Ende"
+            value={
+              endMinute === null || durationMinutes === null
+                ? ''
+                : minuteToTime(endMinute % MINUTES_PER_DAY)
+            }
+            onChange={(time) => {
+              const minute = timeToMinute(time);
+              // Ende vor dem Beginn: ohne Ende (nur Startzeit)
+              set({
+                durationMinutes:
+                  minute === null || minute <= startMinute ? null : minute - startMinute,
+              });
+            }}
+          />
+        </div>
+      )}
+
+      {!allDay && (
+        <div className="chips duration-chips" role="group" aria-label="Dauer">
+          {DURATIONS.map((d) => (
+            <button
+              key={d.minutes}
+              type="button"
+              className={durationMinutes === d.minutes ? 'chip selected' : 'chip'}
+              aria-pressed={durationMinutes === d.minutes}
+              // nicht über Mitternacht hinaus
+              disabled={startMinute + d.minutes > MINUTES_PER_DAY}
+              onClick={() => set({ durationMinutes: d.minutes })}
+            >
+              {d.label}
+            </button>
+          ))}
         </div>
       )}
 

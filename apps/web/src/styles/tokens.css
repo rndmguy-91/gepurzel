@@ -133,6 +133,7 @@
   --duration-collapse: 240ms; /* Auf- und Zuklappen von Kästen */
   --easing-standard: cubic-bezier(0.2, 0, 0, 1);
   --z-tabbar: 10;
+  --z-pull-refresh: 20; /* Kreis beim Aktualisieren, über Kopfzeilen */
   --z-sticky: 5;
 
   /* ---------- Bewegung ---------- */
