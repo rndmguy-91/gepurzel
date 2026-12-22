@@ -4,7 +4,13 @@ import type { HouseholdRef, Role } from '@gepurzel/shared';
 
 export interface AuthContext {
   sessionId: string;
-  user: { id: string; email: string; displayName: string; emoji: string | null };
+  user: {
+    id: string;
+    email: string;
+    displayName: string;
+    emoji: string | null;
+    accentColor: string | null;
+  };
   /** gerade gewählter Haushalt der Sitzung: alle Daten beziehen sich auf ihn */
   household: { id: string; name: string; role: Role };
   /** alle Haushalte der Person */

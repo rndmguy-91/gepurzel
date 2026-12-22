@@ -209,7 +209,7 @@ svg {
 
 .segment.active {
   background: var(--color-bg);
-  color: var(--color-text);
+  color: var(--color-primary-ink);
   box-shadow: var(--shadow-raised);
 }
 
@@ -361,8 +361,8 @@ button {
 }
 
 .button.secondary {
-  background: var(--color-secondary);
-  color: var(--color-on-secondary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-ink);
 }
 
 .button.secondary:active {
@@ -733,9 +733,9 @@ textarea {
 }
 
 .chip.selected {
-  background: var(--color-primary);
+  background: var(--color-primary-soft);
   border-color: var(--color-primary);
-  color: var(--color-on-primary);
+  color: var(--color-primary-ink);
 }
 
 .chip-input {
@@ -1548,13 +1548,13 @@ textarea {
 }
 
 .fab.secondary {
-  background: var(--color-secondary);
-  color: var(--color-on-secondary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-ink);
 }
 
 .fab.secondary:active,
 .fab.secondary[aria-expanded='true'] {
-  background: var(--color-secondary-pressed);
+  background: color-mix(in srgb, var(--color-primary-soft), var(--color-primary) 15%);
 }
 
 /* Pinch-Zoom und Wischen gehören dem Kalender, nicht dem Browser */
@@ -1749,9 +1749,13 @@ html[data-transition='prev']::view-transition-new(root) {
   text-align: left;
 }
 
-.menu-item:active,
-.menu-item[aria-checked='true'] {
+.menu-item:active {
   background: var(--color-surface);
+}
+
+.menu-item[aria-checked='true'] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-ink);
 }
 
 .menu-item span {
@@ -1860,7 +1864,7 @@ html.keyboard-open .composer {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-text);
+  color: var(--color-primary-ink);
 }
 
 /* Rechts noch verborgene Chips: weich ausblenden statt hart abschneiden */
@@ -2228,7 +2232,9 @@ html.keyboard-open .composer {
 }
 
 .segmented button[aria-pressed='true'] {
-  color: var(--color-text);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-ink);
 }
 
 /* ---------- Einkaufsliste: Listenansicht ---------- */
@@ -2396,7 +2402,8 @@ html.keyboard-open .composer {
 }
 
 .emoji-choice[aria-checked='true'] {
-  border: 2px solid var(--color-text);
+  border: 2px solid var(--color-primary);
+  background: var(--color-primary-soft);
 }
 
 .emoji-custom {
@@ -3038,8 +3045,8 @@ html.keyboard-open .composer {
 
 .chip-date.selected {
   border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-ink);
 }
 
 /* Schalter (z. B. Ganztägig): Beschriftung links, Schalter rechts */
@@ -3180,9 +3187,9 @@ input[type='time']::-webkit-date-and-time-value {
   border: 0;
   border-top: var(--border-width) solid var(--color-border);
   background: none;
-  color: var(--color-text);
+  color: var(--color-primary-ink);
   font: inherit;
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
   text-align: left;
 }
 
@@ -3309,4 +3316,70 @@ body {
 
 .time-input > span {
   padding: 0 0 0.1em;
+}
+
+/* Kein Kontakt- bzw. Ausfüllen-Knopf von Safari in Eingabefeldern (siehe lib/noAutofill.ts) */
+input[autocomplete='off']::-webkit-contacts-auto-fill-button,
+input[autocomplete='off']::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  display: none !important;
+  pointer-events: none;
+}
+
+/* ---------- Meine Farbe (Profil) ---------- */
+.accent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: var(--gap-sm);
+}
+
+.accent-choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--accent-choice);
+  color: var(--white);
+  cursor: pointer;
+}
+
+.accent-choice[aria-checked='true'],
+.accent-custom.chosen {
+  outline: var(--focus-ring-width) solid var(--accent-choice);
+  outline-offset: 3px;
+}
+
+.accent-choice svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Farbrad: Regenbogen, bis eine eigene Farbe gewählt ist */
+.accent-custom {
+  background: conic-gradient(
+    #e5484d,
+    #f5a524,
+    #f5d33f,
+    #46a758,
+    #12a594,
+    #3e63dd,
+    #8e4ec6,
+    #e5484d
+  );
+}
+
+.accent-custom.chosen {
+  background: var(--accent-choice);
+}
+
+.accent-custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }

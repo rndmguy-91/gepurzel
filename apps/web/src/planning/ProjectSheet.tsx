@@ -9,6 +9,7 @@ import { Avatar } from '../components/Avatar';
 import { FormError } from '../components/FormError';
 import { Sheet } from '../components/Sheet';
 import { useDeleteProject, useMembers, useSaveProject } from '../data/hooks';
+import { plainLabel } from '../lib/noAutofill';
 
 const COLOR_LABELS: Record<ProjectColor, string> = {
   black: 'Schwarz',
@@ -99,10 +100,11 @@ function ProjectForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="todo-form">
+    <form onSubmit={onSubmit} noValidate autoComplete="off" className="todo-form">
       <label className="field">
-        <span>Name</span>
+        <span>{plainLabel('Name')}</span>
         <input
+          autoComplete="off"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="z. B. Garten gestalten"
@@ -113,7 +115,7 @@ function ProjectForm({
       </label>
 
       <label className="field">
-        <span>Beschreibung</span>
+        <span>{plainLabel('Beschreibung')}</span>
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
       </label>
 

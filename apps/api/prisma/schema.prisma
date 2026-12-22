@@ -24,6 +24,8 @@ model User {
   displayName  String
   /// Selbst gewähltes Emoji für den Avatar (leer = Initialen)
   emoji        String?
+  /// Selbst gewählte Primärfarbe als #rrggbb (leer = Schwarz); die App leitet daraus ihr Farbschema ab
+  accentColor  String?
   passwordHash String
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt

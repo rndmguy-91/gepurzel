@@ -154,7 +154,7 @@ export function AiBar({ context }: { context: string }) {
         </ul>
       )}
 
-      <form className="ai-input" onSubmit={onSubmit}>
+      <form className="ai-input" autoComplete="off" onSubmit={onSubmit}>
         <button
           type="button"
           className="ai-icon-button"

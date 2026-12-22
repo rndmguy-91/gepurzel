@@ -25,6 +25,7 @@ import {
 } from '../data/hooks';
 import { addDays, formatShortDate, formatTime, startOfDay } from '../lib/dates';
 import { ScheduleBox } from './SchedulePicker';
+import { plainLabel } from '../lib/noAutofill';
 
 /**
  * Voreinstellungen für einen neuen Eintrag, je nach Ort: Tag oder Zeitraum aus dem Kalender
@@ -177,10 +178,11 @@ function TodoForm({
   const linkedEvent = events.data?.find((e) => e.id === eventId);
 
   return (
-    <form onSubmit={onSubmit} noValidate className="todo-form">
+    <form onSubmit={onSubmit} noValidate autoComplete="off" className="todo-form">
       <label className="field">
-        <span>Titel</span>
+        <span>{plainLabel('Titel')}</span>
         <input
+          autoComplete="off"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           data-autofocus={!todo || undefined}
@@ -228,7 +230,7 @@ function TodoForm({
       </ToggleBox>
 
       <label className="field">
-        <span>Notiz</span>
+        <span>{plainLabel('Notiz')}</span>
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
       </label>
 

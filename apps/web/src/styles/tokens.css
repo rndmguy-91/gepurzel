@@ -6,8 +6,9 @@
  *   nie direkt die Grundwerte (--gray-*, --space-*) und nie feste Werte wie #000 oder 16px.
  * - Eine Anpassung (z. B. eine Primärfarbe) passiert hier und wirkt sofort überall.
  *
- * Aktuell bewusst nur Schwarz-Weiß. Primär- und Sekundärfarbe sind schon als Tokens angelegt
- * und zeigen vorerst auf Graustufen.
+ * Grundsätzlich Schwarz-Weiß. Die Primärfarbe wählt jede Person selbst (Profil); lib/theme.ts
+ * leitet daraus --color-primary, -pressed, -soft (Pastell), -ink (lesbare Schrift) und
+ * --color-on-primary ab und überschreibt die Standardwerte hier (Schwarz) auf <html>.
  */
 :root {
   /* ---------- Grundpalette ---------- */
@@ -32,16 +33,18 @@
   --color-border: var(--gray-200);
   --color-border-strong: var(--gray-300);
 
-  --color-primary: var(--gray-900); /* später: Markenfarbe */
+  --color-primary: var(--gray-900); /* persönliche Primärfarbe, Standard Schwarz */
   --color-primary-pressed: var(--black);
   --color-on-primary: var(--white);
+  --color-primary-soft: #dedede; /* Pastell: Hintergrund gewählter Chips und Flächen */
+  --color-primary-ink: var(--gray-900); /* Primärfarbe als lesbare Schrift auf Weiß/Pastell */
   --color-secondary: var(--gray-100); /* später: Zweitfarbe */
   --color-secondary-pressed: var(--gray-200);
   --color-on-secondary: var(--gray-900);
 
   --color-danger: var(--gray-900); /* Fehler: vorerst schwarz, mit Symbol gekennzeichnet */
-  --color-focus: var(--gray-900);
-  --color-tab-active: var(--color-text);
+  --color-focus: var(--color-primary-ink);
+  --color-tab-active: var(--color-primary-ink);
   --color-tab-inactive: var(--gray-500);
 
   /* ---------- Schrift ---------- */
@@ -152,7 +155,7 @@
   --calendar-month-day-height: 96px; /* Tag im Monat: Zahl + bis zu drei Einträge + „+n“ */
   --calendar-gutter: 3rem; /* Breite der Uhrzeitspalte */
   --calendar-event-inset: 2px; /* Abstand der Termine zum Spaltenrand */
-  --color-event-single-bg: var(--color-secondary); /* Termin einer Person */
+  --color-event-single-bg: var(--color-primary-soft); /* Termin einer Person: Pastell */
   --color-event-single-text: var(--color-on-secondary);
   --color-event-single-marker: var(--color-primary); /* Markierungsstreifen links */
   --color-event-shared-bg: var(--color-primary); /* gemeinsamer Termin */

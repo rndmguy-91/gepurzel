@@ -119,6 +119,7 @@ export class AuthService {
         email: session.user.email,
         displayName: session.user.displayName,
         emoji: session.user.emoji,
+        accentColor: session.user.accentColor,
       },
       household: {
         id: membership.household.id,
@@ -134,9 +135,12 @@ export class AuthService {
   }
 
   async updateProfile(userId: string, input: UpdateProfileInput): Promise<void> {
-    const { displayName, email, emoji } = updateProfileSchema.parse(input);
+    const { displayName, email, emoji, accentColor } = updateProfileSchema.parse(input);
     try {
-      await this.prisma.user.update({ where: { id: userId }, data: { displayName, email, emoji } });
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { displayName, email, emoji, accentColor },
+      });
     } catch (error) {
       if (AuthService.isUniqueViolation(error)) {
         throw new ConflictException('Diese E-Mail-Adresse wird bereits verwendet');

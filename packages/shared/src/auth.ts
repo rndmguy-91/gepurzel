@@ -50,22 +50,32 @@ export const emojiSchema = z
     'Bitte nur ein Emoji wählen',
   );
 
+/** Primärfarbe als #rrggbb (Kleinbuchstaben) */
+export const accentColorSchema = z
+  .string()
+  .trim()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Bitte eine Farbe wählen')
+  .transform((v) => v.toLowerCase());
+
 export const userSchema = z.object({
   id: z.string(),
   email: z.string(),
   displayName: z.string(),
   /** selbst gewähltes Emoji für den Avatar, sonst null (dann Initialen) */
   emoji: z.string().nullable(),
+  /** selbst gewählte Primärfarbe (#rrggbb), sonst null (dann Schwarz) */
+  accentColor: z.string().nullable(),
 });
 
 /**
  * Eigenes Profil ändern (PATCH /api/auth/me): nur übergebene Felder ändern sich.
- * `emoji: null` entfernt das Emoji wieder.
+ * `emoji: null` entfernt das Emoji wieder, `accentColor: null` setzt die Farbe auf Schwarz zurück.
  */
 export const updateProfileSchema = z.object({
   displayName: displayNameSchema.optional(),
   email: emailSchema.optional(),
   emoji: emojiSchema.nullable().optional(),
+  accentColor: accentColorSchema.nullable().optional(),
 });
 export type UpdateProfileInput = z.input<typeof updateProfileSchema>;
 

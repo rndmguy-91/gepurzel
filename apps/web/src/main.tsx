@@ -3,7 +3,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
+import { applyStoredAccent } from './lib/theme';
 import './styles.css';
+
+// Zuletzt bekannte Primärfarbe sofort setzen, bevor die App zeichnet
+applyStoredAccent();
 
 const queryClient = new QueryClient({
   defaultOptions: {

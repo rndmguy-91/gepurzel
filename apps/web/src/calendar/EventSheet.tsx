@@ -7,6 +7,7 @@ import { Sheet } from '../components/Sheet';
 import { useDeleteEvent, useGoogleStatus, useMembers, useSaveEvent } from '../data/hooks';
 import { addDays, fromIsoDate, toIsoDate, toTimeInput } from '../lib/dates';
 import { EventTasks } from './EventTasks';
+import { plainLabel } from '../lib/noAutofill';
 
 /** Neuen Termin anlegen oder bestehenden bearbeiten. */
 export function EventSheet({
@@ -109,10 +110,11 @@ function EventForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate>
+    <form onSubmit={onSubmit} noValidate autoComplete="off">
       <label className="field">
-        <span>Titel</span>
+        <span>{plainLabel('Titel')}</span>
         <input
+          autoComplete="off"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           data-autofocus={!event || undefined}
@@ -166,11 +168,11 @@ function EventForm({
       )}
 
       <label className="field">
-        <span>Ort</span>
-        <input value={location} onChange={(e) => setLocation(e.target.value)} />
+        <span>{plainLabel('Ort')}</span>
+        <input autoComplete="off" value={location} onChange={(e) => setLocation(e.target.value)} />
       </label>
       <label className="field">
-        <span>Notiz</span>
+        <span>{plainLabel('Notiz')}</span>
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
       </label>
 

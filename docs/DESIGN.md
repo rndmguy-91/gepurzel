@@ -287,3 +287,31 @@ Antippen ersetzt den alten Inhalt. Wohin man auch tippt (auch auf die Minuten), 
 beginnt bei den Stunden; Rücktaste im leeren Minutenfeld springt zu den Stunden. Die Ziffern
 stehen eng und halbfett (wie Beschriftungen).
 Gilt für alle Uhrzeiten (Termin-Kasten, Termin bearbeiten).
+
+## Kein automatisches Ausfüllen (`lib/noAutofill.ts`, `components/Field.tsx`)
+
+Eingabefelder schlagen nichts aus Kontakten oder dem Verlauf vor: Formulare und Felder haben
+`autocomplete="off"`. Safari beachtet das für Kontaktvorschläge nicht, sondern erkennt Felder
+an Wörtern wie „Titel“, „Name“, „E-Mail“, „Ort“; darum bekommen solche Beschriftungen über
+`plainLabel()` ein unsichtbares Wortverbindungszeichen. `Field` macht beides von selbst,
+solange kein eigenes `autoComplete` angegeben ist. Ausnahme: Anmeldung, Einrichtung und
+Passwörter behalten ihre Angaben, damit der Passwortmanager funktioniert.
+
+## Persönliche Primärfarbe (`lib/theme.ts`, Einstellungen › Profil › Meine Farbe)
+
+Jede Person wählt eine Primärfarbe: 8 Vorschläge (Schwarz ist Standard) oder das Farbrad.
+Gespeichert wird sie im Konto (`users.accentColor`, #rrggbb). Daraus berechnet die App:
+
+- `--color-primary`: Plus-Knöpfe, Buttons, Schalter, Häkchen, Fortschritt, heute im Kalender
+- `--color-on-primary`: Weiß oder fast Schwarz, je nachdem, was auf der Farbe lesbar ist
+- `--color-primary-soft`: Pastellton (14 % Farbe in Weiß) für Hintergründe
+- `--color-primary-ink`: Primärfarbe als Schrift/Icon auf Weiß und Pastell, notfalls
+  abgedunkelt (mind. 4.5:1), damit z. B. Gelb lesbar bleibt
+
+Prinzip: Aktives als Fläche in Primärfarbe (Plus, Button) oder als Primärfarbe auf Pastell mit
+Rand in Primärfarbe (gewählte Chips, Datums-Chips, Ansichts-Umschalter, gewähltes Emoji,
+gewählter Menüeintrag). Aktiver Tab unten und das Bereichs-Icon in der Chip-Reihe in
+`--color-primary-ink`. Zweitrangige Buttons und runde Zweit-Knöpfe: Pastell mit Primärschrift.
+Termine einer Person haben Pastell als Hintergrund. Informationsfarben (Mülltonnen,
+Kategorien) bleiben davon unberührt. Die zuletzt bekannte Farbe liegt im localStorage und wird
+vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.

@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckIcon,
+  EyedropperIcon,
   HouseIcon,
   KeyIcon,
   PlusIcon,
@@ -28,9 +29,10 @@ import {
 import { Avatar } from '../components/Avatar';
 import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
+import { ACCENT_PRESETS, DEFAULT_ACCENT, applyAccent } from '../lib/theme';
 
 /**
- * Einstellungen › Profil: alles zur eigenen Person – Name, E-Mail, Emoji, Passwort – und
+ * Einstellungen › Profil: alles zur eigenen Person – Name, E-Mail, Emoji, Farbe, Passwort – und
  * ganz unten (nur hier) Abmelden. Haushalte stehen unter „Haushalt verwalten“.
  */
 export function ProfilePage({ me }: { me: Me }) {
@@ -39,6 +41,7 @@ export function ProfilePage({ me }: { me: Me }) {
     <div className="account-page">
       <ProfileForm me={me} />
       <EmojiSection me={me} />
+      <AccentSection me={me} />
       <PasswordForm />
       <button
         className="button secondary block"
@@ -126,17 +129,17 @@ function ProfileForm({ me }: { me: Me }) {
             setDisplayName(e.target.value);
             setSaved(false);
           }}
-          autoComplete="name"
         />
         <Field
           label="E-Mail"
-          type="email"
+          // Text mit E-Mail-Tastatur statt type="email": weniger Anlass für Safaris Vorschläge
+          inputMode="email"
+          autoCapitalize="none"
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
             setSaved(false);
           }}
-          autoComplete="email"
         />
         <FormError error={validationError ?? update.error} />
         {saved && !changed && <p className="form-hint">Gespeichert.</p>}
@@ -255,10 +258,10 @@ function AddMemberForm() {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} noValidate>
+    <form className="card" autoComplete="off" onSubmit={onSubmit} noValidate>
       <h3>Person hinzufügen</h3>
       <Field label="Name" name="displayName" required />
-      <Field label="E-Mail" name="email" type="email" required />
+      <Field label="E-Mail" name="email" inputMode="email" autoCapitalize="none" required />
       <Field
         label="Startpasswort (nur für neue Konten, mind. 10 Zeichen)"
         name="password"
@@ -362,7 +365,7 @@ function MyHouseholds({ me }: { me: Me }) {
       </ul>
       <FormError error={switchHousehold.error ?? leave.error} />
       {creating ? (
-        <form className="card form-card" onSubmit={onCreate}>
+        <form className="card form-card" autoComplete="off" onSubmit={onCreate}>
           <h3>Neuer Haushalt</h3>
           <Field
             label="Name"
@@ -436,6 +439,70 @@ const EMOJI_CHOICES = [
   '🎮',
 ];
 
+/**
+ * Eigene Primärfarbe: 8 Vorschläge und ein Farbrad für jede andere Farbe. Die App zeigt die
+ * Farbe sofort (lib/theme.ts) und speichert sie kurz danach im Konto, damit das Ziehen am
+ * Farbrad nicht bei jedem Schritt eine Anfrage auslöst.
+ */
+function AccentSection({ me }: { me: Me }) {
+  const update = useUpdateProfile();
+  const saved = me.user.accentColor;
+  // Gerade gewählt, aber evtl. noch nicht gespeichert (Farbrad); sonst gilt das Konto
+  const [picked, setPicked] = useState<{ value: string | null; from: string | null } | null>(null);
+  const shown = picked && picked.from === saved ? picked.value : saved;
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  function choose(hex: string | null, delay = 0) {
+    const value = hex === DEFAULT_ACCENT ? null : hex;
+    setPicked({ value, from: saved });
+    applyAccent(value);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => update.mutate({ accentColor: value }), delay);
+  }
+
+  const current = shown ?? DEFAULT_ACCENT;
+  const isPreset = ACCENT_PRESETS.some((p) => p.hex === current);
+  return (
+    <section className="section">
+      <h2 className="section-title">Meine Farbe</h2>
+      <div className="accent-grid" role="radiogroup" aria-label="Primärfarbe der App">
+        {ACCENT_PRESETS.map((preset) => (
+          <button
+            key={preset.hex}
+            type="button"
+            role="radio"
+            aria-checked={current === preset.hex}
+            aria-label={preset.name}
+            title={preset.name}
+            className="accent-choice"
+            style={{ '--accent-choice': preset.hex } as CSSProperties}
+            onClick={() => choose(preset.hex)}
+          >
+            {current === preset.hex && <CheckIcon weight="bold" aria-hidden />}
+          </button>
+        ))}
+        <label
+          className={
+            isPreset ? 'accent-choice accent-custom' : 'accent-choice accent-custom chosen'
+          }
+          style={isPreset ? undefined : ({ '--accent-choice': current } as CSSProperties)}
+          title="Eigene Farbe"
+        >
+          <input
+            type="color"
+            value={current}
+            aria-label="Eigene Farbe wählen"
+            onChange={(e) => choose(e.target.value, 500)}
+          />
+          {isPreset ? <EyedropperIcon aria-hidden /> : <CheckIcon weight="bold" aria-hidden />}
+        </label>
+      </div>
+      <FormError error={update.error} />
+    </section>
+  );
+}
+
 /** Eigenes Emoji: ersetzt die Initialen im Avatar (Einstellungen, Mitglieder, Aufgaben) */
 function EmojiSection({ me }: { me: Me }) {
   const update = useUpdateProfile();
@@ -491,7 +558,7 @@ function EmojiSection({ me }: { me: Me }) {
           ),
         )}
       </div>
-      <form className="emoji-custom" onSubmit={onCustom}>
+      <form className="emoji-custom" autoComplete="off" onSubmit={onCustom}>
         <Field
           label="Anderes Emoji"
           value={custom}

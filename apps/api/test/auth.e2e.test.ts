@@ -680,6 +680,31 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
     expect((await meNow()).user.emoji).toBeNull();
   });
 
+  it('speichert eine eigene Primärfarbe', async () => {
+    const meNow = async () =>
+      (await (await fetch(`${BASE}/auth/me`, { headers: { cookie: ownerCookie } })).json()) as {
+        user: { accentColor: string | null };
+      };
+    expect((await meNow()).user.accentColor).toBeNull();
+
+    const set = await fetch(
+      `${BASE}/auth/me`,
+      json('PATCH', { accentColor: '#2F6FD0' }, ownerCookie),
+    );
+    expect(set.status).toBe(204);
+    expect((await meNow()).user.accentColor).toBe('#2f6fd0');
+
+    for (const bad of ['blau', '#12345', 'rgb(1,2,3)']) {
+      expect(
+        (await fetch(`${BASE}/auth/me`, json('PATCH', { accentColor: bad }, ownerCookie))).status,
+      ).toBe(400);
+    }
+    expect(
+      (await fetch(`${BASE}/auth/me`, json('PATCH', { accentColor: null }, ownerCookie))).status,
+    ).toBe(204);
+    expect((await meNow()).user.accentColor).toBeNull();
+  });
+
   it('ändert Name, E-Mail und Passwort und meldet andere Geräte ab', async () => {
     const login = async (email: string, password: string) =>
       fetch(`${BASE}/auth/login`, json('POST', { email, password }));

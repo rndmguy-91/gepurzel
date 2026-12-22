@@ -82,7 +82,7 @@ export function Composer({
   return (
     <div className="composer">
       {panel && <div className="composer-panel">{panel}</div>}
-      <form className="composer-input" onSubmit={submit}>
+      <form className="composer-input" autoComplete="off" onSubmit={submit}>
         {field}
       </form>
     </div>

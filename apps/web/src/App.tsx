@@ -13,6 +13,8 @@ import { ProjectPage, ProjectsPage } from './planning/ProjectsPage';
 import { TasksPage } from './planning/TasksPage';
 import { ShoppingListsPage } from './shopping/ShoppingListsPage';
 import { ShoppingPage } from './shopping/ShoppingPage';
+import { useEffect } from 'react';
+import { applyAccent } from './lib/theme';
 
 /** Frühere Adressen (Lesezeichen, installierte App) auf die heutigen umleiten */
 const LEGACY_PATHS: [RegExp, string][] = [
@@ -35,6 +37,13 @@ function LegacyRedirect() {
 export function App() {
   const status = useAuthStatus();
   const me = useMe();
+
+  // Farbschema der angemeldeten Person (null = Schwarz). Nur wenn der Stand bekannt ist,
+  // damit beim Laden nicht kurz auf Schwarz zurückgesetzt wird.
+  const accent = me.data === undefined ? undefined : (me.data?.user.accentColor ?? null);
+  useEffect(() => {
+    if (accent !== undefined) applyAccent(accent);
+  }, [accent]);
 
   if (status.isPending || me.isPending) {
     return <div className="center muted">Lädt …</div>;

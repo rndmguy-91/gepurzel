@@ -41,7 +41,7 @@ function ListForm({
   }
 
   return (
-    <form className="sheet-form" onSubmit={onSubmit}>
+    <form className="sheet-form" autoComplete="off" onSubmit={onSubmit}>
       <Field
         label="Name"
         value={name}

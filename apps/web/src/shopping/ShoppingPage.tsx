@@ -356,6 +356,7 @@ export function ShoppingPage() {
                     ))}
                     <input
                       className="chip-input"
+                      autoComplete="off"
                       value={customQuantity}
                       onChange={(e) => setCustomQuantity(e.target.value)}
                       onKeyDown={(e) => {
