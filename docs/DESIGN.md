@@ -363,3 +363,13 @@ vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
 - Die erste Zeile jeder Seite (Bereichs-Icon, Chips, Plus; `PageToolbar`) bleibt beim
   Scrollen oben stehen – mit weißem Hintergrund bis unter die Statusleiste und einem weichen
   Übergang darunter (`--size-header-fade`). Im Kalender gilt dasselbe für den Kalenderkopf.
+
+## Sheets und KI-Chat
+
+- Jeder Sheet (`components/Sheet`) hat oben einen Griff. Steht der Inhalt ganz oben, schließt
+  ein Zug nach unten den Sheet (`useSheetDrag`); kurze Züge federn zurück, Eingabefelder und
+  seitliche Gesten bleiben unberührt.
+- KI: Die Leiste auf der Startseite sitzt so weit über der Tab-Leiste wie vom Rand entfernt.
+  Die erste Nachricht öffnet den Chat als Sheet in voller Höhe: eigene Nachrichten rechts
+  (Pastell, Primärschrift), Antworten links (hellgrau), darunter ausgeführte Aktionen und
+  unten die Eingabe für Folgefragen. Schließen (✕ oder wegwischen) beendet das Gespräch.

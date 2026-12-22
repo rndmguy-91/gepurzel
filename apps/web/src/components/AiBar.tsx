@@ -4,13 +4,13 @@ import {
   CheckIcon,
   MicrophoneIcon,
   PlusIcon,
-  SparkleIcon,
   StopIcon,
   WarningIcon,
   XIcon,
 } from '@phosphor-icons/react';
-import { AI_HISTORY_MAX, type AiChatReply, type AiHistoryEntry } from '@gepurzel/shared';
+import { AI_HISTORY_MAX, type AiAction } from '@gepurzel/shared';
 import { useAiChat } from '../data/hooks';
+import { Sheet } from './Sheet';
 
 type Attachment = { id: string; url: string; name: string };
 
@@ -35,21 +35,36 @@ function speechRecognition(): SpeechRecognitionCtor | undefined {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }
 
+/** Eine Nachricht im Chat */
+type ChatMessage = {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  actions?: AiAction[];
+  error?: boolean;
+};
+
 /**
- * KI-Leiste über der Tab-Leiste: Text, Spracheingabe und Bilder. Die Anfrage verarbeitet der
- * Assistent im Backend (POST /api/ai/chat) und führt dort Aktionen aus. Der kurze Verlauf
- * bleibt nur hier, solange die Antwort offen ist: Schließen beginnt ein neues Gespräch.
+ * Eingabe des Assistenten: Text, Spracheingabe und Bilder. Wird in der schwebenden Leiste
+ * und unten im Chat genutzt.
  */
-export function AiBar({ context }: { context: string }) {
+function AiComposer({
+  onSend,
+  pending,
+  placeholder,
+  autoFocus,
+}: {
+  onSend: (message: string, imageCount: number) => void;
+  pending: boolean;
+  placeholder: string;
+  autoFocus?: boolean;
+}) {
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [listening, setListening] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [history, setHistory] = useState<AiHistoryEntry[]>([]);
-  const [reply, setReply] = useState<AiChatReply | null>(null);
-  const chat = useAiChat();
 
   // Vorschaubilder wieder freigeben
   useEffect(() => () => attachments.forEach((a) => URL.revokeObjectURL(a.url)), [attachments]);
@@ -101,97 +116,31 @@ export function AiBar({ context }: { context: string }) {
     setAttachments((current) => [...current, ...added].slice(0, 10));
   }
 
-  function removeAttachment(id: string) {
-    setAttachments((current) => current.filter((a) => a.id !== id));
-  }
-
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     const message = text.trim();
-    if (!message) return;
+    if (!message || pending) return;
     recognition.current?.stop();
+    onSend(message, attachments.length);
+    setText('');
+    setAttachments([]);
     setNotice(null);
-    chat.mutate(
-      { message, context, imageCount: attachments.length, history },
-      {
-        onSuccess: (answer) => {
-          setText('');
-          setAttachments([]);
-          setReply(answer);
-          setHistory((current) =>
-            [
-              ...current,
-              { role: 'user' as const, content: message },
-              { role: 'assistant' as const, content: answer.reply },
-            ].slice(-AI_HISTORY_MAX),
-          );
-        },
-      },
-    );
   }
-
-  function close() {
-    setNotice(null);
-    setReply(null);
-    setHistory([]);
-    chat.reset();
-  }
-
-  const failed = chat.error instanceof Error ? chat.error.message : null;
-  const showBox = chat.isPending || reply || failed || notice;
 
   return (
-    <div className="ai-bar">
-      {showBox && (
-        <div
-          className="ai-reply"
-          role="status"
-          aria-live="polite"
-          aria-busy={chat.isPending}
-          data-status={chat.isPending ? 'pending' : failed ? 'error' : reply?.status}
-        >
-          {failed || reply?.status === 'error' ? (
-            <WarningIcon className="icon-sm" weight="fill" aria-hidden />
-          ) : (
-            <SparkleIcon
-              className={chat.isPending ? 'icon-sm ai-thinking' : 'icon-sm'}
-              weight="fill"
-              aria-hidden
-            />
-          )}
-          <div className="ai-reply-body">
-            {chat.isPending ? (
-              <p>Ich schaue nach und kümmere mich darum …</p>
-            ) : (
-              <>
-                <p>{notice ?? failed ?? reply?.reply}</p>
-                {!notice && !failed && reply && reply.actions.length > 0 && (
-                  <ul className="ai-actions" aria-label="Ausgeführt">
-                    {reply.actions.map((a, i) => (
-                      <li key={i} data-ok={a.ok}>
-                        {a.ok ? (
-                          <CheckIcon className="icon-sm" weight="bold" aria-hidden />
-                        ) : (
-                          <XIcon className="icon-sm" weight="bold" aria-hidden />
-                        )}
-                        <span>{a.ok ? a.label : `Nicht geklappt: ${a.label}`}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )}
-          </div>
-          {!chat.isPending && (
-            <button
-              type="button"
-              className="ai-icon-button"
-              aria-label={history.length ? 'Gespräch beenden' : 'Hinweis schließen'}
-              onClick={close}
-            >
-              <XIcon className="icon-sm" aria-hidden />
-            </button>
-          )}
+    <div className="ai-composer">
+      {notice && (
+        <div className="ai-reply" role="status">
+          <WarningIcon className="icon-sm" weight="fill" aria-hidden />
+          <p>{notice}</p>
+          <button
+            type="button"
+            className="ai-icon-button"
+            aria-label="Hinweis schließen"
+            onClick={() => setNotice(null)}
+          >
+            <XIcon className="icon-sm" aria-hidden />
+          </button>
         </div>
       )}
 
@@ -203,7 +152,7 @@ export function AiBar({ context }: { context: string }) {
               <button
                 type="button"
                 aria-label={`${a.name} entfernen`}
-                onClick={() => removeAttachment(a.id)}
+                onClick={() => setAttachments((list) => list.filter((x) => x.id !== a.id))}
               >
                 <XIcon aria-hidden />
               </button>
@@ -237,18 +186,17 @@ export function AiBar({ context }: { context: string }) {
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={
-            listening ? 'Ich höre zu …' : history.length ? 'Antworten …' : 'Frag gepurzel …'
-          }
+          placeholder={listening ? 'Ich höre zu …' : placeholder}
           aria-label="Nachricht an die KI"
           enterKeyHint="send"
+          data-autofocus={autoFocus ? true : undefined}
         />
         {text.trim() ? (
           <button
             type="submit"
             className="ai-icon-button primary"
             aria-label="Senden"
-            disabled={chat.isPending}
+            disabled={pending}
           >
             <ArrowUpIcon className="icon-sm" weight="bold" aria-hidden />
           </button>
@@ -269,5 +217,122 @@ export function AiBar({ context }: { context: string }) {
         )}
       </form>
     </div>
+  );
+}
+
+/** Eine Antwort des Assistenten samt ausgeführter Aktionen */
+function AssistantBubble({ message }: { message: ChatMessage }) {
+  return (
+    <div className={message.error ? 'chat-bubble assistant error' : 'chat-bubble assistant'}>
+      {message.error && <WarningIcon className="icon-sm" weight="fill" aria-hidden />}
+      <p>{message.content}</p>
+      {message.actions && message.actions.length > 0 && (
+        <ul className="ai-actions" aria-label="Ausgeführt">
+          {message.actions.map((a, i) => (
+            <li key={i} data-ok={a.ok}>
+              {a.ok ? (
+                <CheckIcon className="icon-sm" weight="bold" aria-hidden />
+              ) : (
+                <XIcon className="icon-sm" weight="bold" aria-hidden />
+              )}
+              <span>{a.ok ? a.label : `Nicht geklappt: ${a.label}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * KI-Leiste über der Tab-Leiste. Die erste Nachricht öffnet den Chat als Sheet: eigene
+ * Nachrichten rechts, Antworten links, unten die Eingabe für Folgefragen. Schließen (✕ oder
+ * nach unten wischen) beendet das Gespräch; der Verlauf bleibt nur bis dahin in der App.
+ */
+export function AiBar({ context }: { context: string }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [open, setOpen] = useState(false);
+  const chat = useAiChat();
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Neue Nachricht: ans Ende scrollen
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+  }, [messages, chat.isPending]);
+
+  function send(message: string, imageCount: number) {
+    const history = messages
+      .filter((m) => !m.error)
+      .map((m) => ({ role: m.role, content: m.content }))
+      .slice(-AI_HISTORY_MAX);
+    setMessages((list) => [...list, { id: crypto.randomUUID(), role: 'user', content: message }]);
+    setOpen(true);
+    chat.mutate(
+      { message, context, imageCount, history },
+      {
+        onSuccess: (reply) =>
+          setMessages((list) => [
+            ...list,
+            {
+              id: crypto.randomUUID(),
+              role: 'assistant',
+              content: reply.reply,
+              actions: reply.actions,
+              error: reply.status === 'error' || reply.status === 'unavailable',
+            },
+          ]),
+        onError: (error) =>
+          setMessages((list) => [
+            ...list,
+            {
+              id: crypto.randomUUID(),
+              role: 'assistant',
+              content: error instanceof Error ? error.message : 'Das hat nicht geklappt.',
+              error: true,
+            },
+          ]),
+      },
+    );
+  }
+
+  function close() {
+    setOpen(false);
+    setMessages([]);
+    chat.reset();
+  }
+
+  return (
+    <>
+      {!open && (
+        <div className="ai-bar">
+          <AiComposer onSend={send} pending={chat.isPending} placeholder="Frag gepurzel …" />
+        </div>
+      )}
+
+      <Sheet title="Assistent" open={open} onClose={close} className="chat-sheet">
+        <div ref={listRef} className="chat-messages" aria-live="polite">
+          {messages.map((m) =>
+            m.role === 'user' ? (
+              <div key={m.id} className="chat-bubble user">
+                <p>{m.content}</p>
+              </div>
+            ) : (
+              <AssistantBubble key={m.id} message={m} />
+            ),
+          )}
+          {chat.isPending && (
+            <div className="chat-bubble assistant pending" aria-label="Assistent schreibt">
+              <span className="chat-dots" aria-hidden>
+                <span />
+                <span />
+                <span />
+              </span>
+            </div>
+          )}
+        </div>
+        <AiComposer onSend={send} pending={chat.isPending} placeholder="Antworten …" />
+      </Sheet>
+    </>
   );
 }

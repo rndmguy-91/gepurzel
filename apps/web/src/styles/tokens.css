@@ -165,6 +165,13 @@
 
   /* ---------- KI-Leiste ---------- */
   --size-ai-bar: 44px; /* Höhe der schwebenden KI-Leiste auf Home */
+  --size-sheet-grabber-width: 36px; /* Griff oben im Sheet */
+  --size-sheet-grabber-height: 5px;
+  /* KI-Chat: eigene Nachrichten in Pastell mit Primärschrift, Antworten hellgrau */
+  --color-chat-user-bg: var(--color-primary-soft);
+  --color-chat-user-text: var(--color-primary-ink);
+  --color-chat-assistant-bg: var(--gray-100);
+  --color-chat-assistant-text: var(--color-text);
   /* Höhe von Chips und kleinen Bedienelementen in Leisten (Chips, Umschalter, Markt-Auswahl) */
   --size-chip: 36px;
   /* Runder Aktionsknopf oben rechts (Plus, Ansicht): überall gleich, so hoch wie die Chips */

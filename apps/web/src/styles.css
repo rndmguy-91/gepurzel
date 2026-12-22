@@ -103,7 +103,7 @@ svg {
 
 /* Home: Platz unter dem Inhalt für die schwebende KI-Leiste */
 .page.has-floating-ai {
-  padding-bottom: calc(var(--padding-page-bottom) + var(--size-ai-bar) + var(--space-3));
+  padding-bottom: calc(var(--padding-page-bottom) + var(--size-ai-bar) + var(--padding-page-x));
 }
 
 .page {
@@ -824,9 +824,22 @@ textarea {
 }
 
 .sheet-body {
+  position: relative;
   display: grid;
   gap: var(--gap-lg);
   padding: var(--space-5) var(--padding-page-x) calc(var(--space-6) + env(safe-area-inset-bottom));
+}
+
+/* Griff oben: zeigt, dass sich der Sheet nach unten wegwischen lässt (useSheetDrag) */
+.sheet-grabber {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  width: var(--size-sheet-grabber-width);
+  height: var(--size-sheet-grabber-height);
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong);
+  transform: translateX(-50%);
 }
 
 .sheet-header {
@@ -897,7 +910,8 @@ textarea {
 .composer {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--size-tabbar) + env(safe-area-inset-bottom) + var(--space-3));
+  /* Abstand zur Tab-Leiste wie links und rechts */
+  bottom: calc(var(--size-tabbar) + env(safe-area-inset-bottom) + var(--padding-page-x));
   z-index: var(--z-tabbar);
   display: grid;
   gap: var(--gap-sm);
@@ -3629,19 +3643,6 @@ input[autocomplete='off']::-webkit-credentials-auto-fill-button {
   color: var(--tag-bg);
 }
 
-/* Antwort des Assistenten: Text, darunter ausgeführte Aktionen */
-.ai-reply-body {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: var(--gap-sm);
-}
-
-.ai-reply-body p {
-  margin: 0;
-  white-space: pre-line;
-}
-
 .ai-actions {
   display: grid;
   gap: var(--space-1);
@@ -3661,19 +3662,127 @@ input[autocomplete='off']::-webkit-credentials-auto-fill-button {
   color: var(--color-text-muted);
 }
 
-/* Während der Assistent arbeitet: Funkeln pulsiert */
-.ai-thinking {
-  animation: ai-thinking 1.2s ease-in-out infinite;
+/* ---------- KI-Chat (components/AiBar) ---------- */
+/* Volle Höhe: Nachrichten scrollen, die Eingabe bleibt unten */
+.sheet.chat-sheet {
+  height: 92dvh;
+  overflow: hidden;
 }
 
-@keyframes ai-thinking {
-  50% {
+html.keyboard-open .sheet.chat-sheet {
+  height: calc(92dvh - var(--keyboard-inset));
+  margin-bottom: var(--keyboard-inset);
+}
+
+.chat-sheet .sheet-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  gap: var(--gap-md);
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+}
+
+html.keyboard-open .chat-sheet .sheet-body {
+  padding-bottom: var(--space-3);
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-bubble {
+  max-width: 85%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  font-size: var(--font-size-md);
+}
+
+.chat-bubble p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Eigene Nachricht rechts: Pastell mit Primärschrift */
+.chat-bubble.user {
+  align-self: flex-end;
+  border-bottom-right-radius: var(--radius-sm);
+  background: var(--color-chat-user-bg);
+  color: var(--color-chat-user-text);
+}
+
+/* Antwort links: hellgrau mit schwarzer Schrift */
+.chat-bubble.assistant {
+  align-self: flex-start;
+  display: grid;
+  gap: var(--gap-sm);
+  border-bottom-left-radius: var(--radius-sm);
+  background: var(--color-chat-assistant-bg);
+  color: var(--color-chat-assistant-text);
+}
+
+.chat-bubble.assistant.error {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+}
+
+.chat-bubble.assistant.error > svg {
+  margin-top: 2px;
+}
+
+/* Assistent schreibt: drei Punkte */
+.chat-dots {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+}
+
+.chat-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+  animation: chat-dot 1.2s ease-in-out infinite;
+}
+
+.chat-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.chat-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes chat-dot {
+  0%,
+  60%,
+  100% {
     opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ai-thinking {
+  .chat-dots span {
     animation: none;
   }
+}
+
+/* Eingabe im Chat: wie die schwebende Leiste, aber im Fluss */
+.ai-composer {
+  display: grid;
+  gap: var(--gap-sm);
+}
+
+.chat-sheet .ai-input {
+  box-shadow: none;
 }
