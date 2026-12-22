@@ -1767,7 +1767,14 @@ html[data-transition='prev']::view-transition-new(root) {
   font-weight: var(--font-weight-regular);
 }
 
-/* Bei offener Tastatur direkt über ihr statt über der (verdeckten) Tab-Leiste */
+/*
+ * Bei offener Tastatur: Tab-Leiste weg (wie in nativen Apps liegt sie unter der Tastatur),
+ * KI-Leiste bzw. Eingabe direkt über der Tastatur. Siehe useKeyboardInset.
+ */
+html.keyboard-open .tabbar {
+  display: none;
+}
+
 html.keyboard-open .ai-bar,
 html.keyboard-open .composer {
   bottom: calc(var(--keyboard-inset) + var(--space-2));
