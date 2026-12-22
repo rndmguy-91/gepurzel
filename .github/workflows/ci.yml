@@ -1,16 +1,19 @@
+
 # CI/CD für gepurzel.app
 #
 # Bei jedem Pull Request und jedem Push auf main:
-#   1. checks  – Datenbank-Sicherheit, Lint, Format, Typecheck, Unit-Tests, Build,
-#                Migrationen passend zum Schema, E2E-Tests gegen echtes PostgreSQL
-#   2. docker  – baut die Production-Images und startet den kompletten Stack zur Probe
-#   3. deploy  – nur bei Push auf main und nur wenn 1. und 2. grün sind:
-#                löst das Deployment in Coolify per Webhook aus
+#   1. checks – Datenbank-Sicherheit, Lint, Format, Typecheck, Unit-Tests, Build,
+#               Migrationen passend zum Schema, E2E-Tests gegen PostgreSQL
+#   2. docker – baut die Production-Images und startet den kompletten Stack zur Probe
+#   3. deploy – nur bei Push auf main und erfolgreichen Prüfungen:
+#               löst das Deployment in Coolify über einen eingeschränkten SSH-Zugang aus
 #
-# Benötigte Secrets (Settings → Secrets and variables → Actions, Environment "production"):
-#   COOLIFY_WEBHOOK  Deploy-Webhook-URL der Ressource in Coolify
-#   COOLIFY_TOKEN    Coolify-API-Token mit Deploy-Berechtigung
-# Solange sie fehlen, wird der Deploy-Schritt übersprungen (z. B. bevor der Server existiert).
+# Benötigte Secrets im GitHub Environment "production":
+#   DEPLOY_SSH_KEY      Privater SSH-Schlüssel des Deployment-Benutzers
+#   DEPLOY_HOST         IP-Adresse des Netcup-Servers
+#   DEPLOY_KNOWN_HOSTS  Vertrauenswürdiger SSH-Hostschlüssel des Servers
+#
+# Der Coolify-API-Token verbleibt ausschließlich auf dem Netcup-Server.
 
 name: CI
 
@@ -32,6 +35,7 @@ jobs:
     name: Prüfungen
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
     services:
       postgres:
         image: postgres:18-alpine
@@ -46,10 +50,12 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+
     env:
       E2E_DATABASE_URL: postgresql://gepurzel:gepurzel@localhost:5432/gepurzel_e2e
       SHADOW_DATABASE_URL: postgresql://gepurzel:gepurzel@localhost:5432/gepurzel_shadow
       DATABASE_URL: postgresql://gepurzel:gepurzel@localhost:5432/gepurzel_e2e
+
     steps:
       - uses: actions/checkout@v5
         with:
@@ -89,6 +95,7 @@ jobs:
         run: npm run build
 
       - name: Migrationen passen zum Prisma-Schema
+        working-directory: apps/api
         run: |
           PGPASSWORD=gepurzel psql -h localhost -U gepurzel -d gepurzel_e2e -c "CREATE DATABASE gepurzel_shadow;"
           npx prisma migrate diff \
@@ -96,7 +103,6 @@ jobs:
             --to-schema prisma/schema.prisma \
             --exit-code \
             || { echo "::error::Das Prisma-Schema wurde geändert, aber es fehlt eine Migration. Lokal: npm run db:migrate -- --name <beschreibung>"; exit 1; }
-        working-directory: apps/api
 
       - name: E2E-Tests (API gegen PostgreSQL)
         run: npm run test:e2e -w @gepurzel/api
@@ -106,9 +112,11 @@ jobs:
     runs-on: ubuntu-latest
     needs: checks
     timeout-minutes: 20
+
     env:
       POSTGRES_PASSWORD: ci-only-password
       COMPOSE_PROJECT_NAME: gepurzel-ci
+
     steps:
       - uses: actions/checkout@v5
 
@@ -141,20 +149,40 @@ jobs:
     needs: [checks, docker]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment: production
+    timeout-minutes: 5
+
     concurrency:
       group: deploy-production
       cancel-in-progress: false
+
     steps:
-      - name: Coolify-Deployment auslösen
+      - name: Coolify-Deployment über SSH auslösen
         env:
-          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
-          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
-          if [ -z "$COOLIFY_WEBHOOK" ] || [ -z "$COOLIFY_TOKEN" ]; then
-            echo "::notice::COOLIFY_WEBHOOK/COOLIFY_TOKEN sind noch nicht gesetzt – Deployment übersprungen."
-            exit 0
+          set -euo pipefail
+          umask 077
+
+          if [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "::error::Die erforderlichen Deployment-Secrets fehlen."
+            exit 1
           fi
-          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 5 \
-            --header "Authorization: Bearer $COOLIFY_TOKEN" \
-            "$COOLIFY_WEBHOOK"
-          echo "Deployment in Coolify ausgelöst für Commit ${GITHUB_SHA::7}."
+
+          SSH_DIR=$(mktemp -d)
+          trap 'rm -rf "$SSH_DIR"' EXIT
+
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$SSH_DIR/deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
+
+          ssh \
+            -i "$SSH_DIR/deploy_key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            -o ConnectTimeout=15 \
+            -T "gepurzel-deploy@$DEPLOY_HOST" deploy
+
+          echo "Deployment erfolgreich bei Coolify angefordert."
