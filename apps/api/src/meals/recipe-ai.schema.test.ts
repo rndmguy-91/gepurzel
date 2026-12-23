@@ -30,7 +30,7 @@ const recipe = (steps: Part[][]): AiRecipe => ({
     { key: 'sahne', name: 'Kochsahne', amount: 200, unit: 'ml', note: '', scalable: true },
     { key: 'salz', name: 'Salz', amount: 0, unit: 'none', note: null, scalable: true },
   ],
-  steps: steps.map((parts) => ({ parts })),
+  steps: steps.map((parts) => ({ title: 'Kochen', parts })),
 });
 const read = (steps: Part[][], factor = 1) => {
   const input = toRecipeInput(recipe(steps), 4);
