@@ -3,6 +3,7 @@ import { setupSchema } from '@gepurzel/shared';
 import { useSetup } from '../auth';
 import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
+import { ListGroup } from '../components/List';
 
 /** Wird nur angezeigt, solange es noch kein Konto gibt. */
 export function SetupPage() {
@@ -31,21 +32,23 @@ export function SetupPage() {
           </p>
         </header>
         <form onSubmit={onSubmit} noValidate>
-          <Field
-            label="Name des Haushalts"
-            name="householdName"
-            placeholder="z. B. Bärenhöhle"
-            required
-          />
-          <Field label="Dein Name" name="displayName" autoComplete="name" required />
-          <Field label="E-Mail" name="email" type="email" autoComplete="username" required />
-          <Field
-            label="Passwort (mind. 10 Zeichen)"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            required
-          />
+          <ListGroup>
+            <Field
+              label="Name des Haushalts"
+              name="householdName"
+              placeholder="z. B. Bärenhöhle"
+              required
+            />
+            <Field label="Dein Name" name="displayName" autoComplete="name" required />
+            <Field label="E-Mail" name="email" type="email" autoComplete="username" required />
+            <Field
+              label="Passwort (mind. 10 Zeichen)"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              required
+            />
+          </ListGroup>
           <FormError error={validationError ?? setup.error} />
           <button className="button block" type="submit" disabled={setup.isPending}>
             {setup.isPending ? 'Wird eingerichtet …' : 'Haushalt anlegen'}

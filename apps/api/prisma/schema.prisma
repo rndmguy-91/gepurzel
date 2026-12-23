@@ -24,7 +24,7 @@ model User {
   displayName  String
   /// Selbst gewähltes Emoji für den Avatar (leer = Initialen)
   emoji        String?
-  /// Selbst gewählte Primärfarbe als #rrggbb (leer = Schwarz); die App leitet daraus ihr Farbschema ab
+  /// Selbst gewählte Primärfarbe als #rrggbb (leer = Standardfarbe); die App leitet daraus ihr Farbschema ab
   accentColor  String?
   passwordHash String
   createdAt    DateTime          @default(now())
@@ -109,6 +109,9 @@ model CalendarEvent {
   importSourceId     String?           @db.Uuid
   externalKey        String?
   externalHash       String?
+  /// Ein Eintrag mit mehreren Terminen (ohne Aufgabe): alle seine Termine tragen dieselbe
+  /// Kennung und werden gemeinsam bearbeitet. Leer = einzelner Termin.
+  groupId            String?           @db.Uuid
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
   household          Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
@@ -120,6 +123,7 @@ model CalendarEvent {
   @@unique([googleConnectionId, googleEventId])
   @@unique([householdId, externalKey])
   @@index([householdId, startsAt])
+  @@index([groupId])
   @@map("calendar_events")
 }
 
@@ -192,6 +196,8 @@ model TodoSlot {
   startMinute     Int?
   /// Dauer in Minuten. Nur mit startMinute.
   durationMinutes Int?
+  /// Ort dieses Termins, frei eingegeben
+  location        String?
   createdAt       DateTime   @default(now())
   todo            Todo       @relation(fields: [todoId], references: [id], onDelete: Cascade)
   reminders       Reminder[]
@@ -348,6 +354,8 @@ model Reminder {
   text             String?
   /// Farbe (z. B. Mülltonne); leer = Farbe des Termins bzw. der Aufgabe
   color            String?
+  /// Eigenständige Erinnerung: für wen sie ist (leer = alle im Haushalt)
+  personIds        String[]       @default([]) @db.Uuid
   /// Berechneter Zeitpunkt: lokaler Tag, Uhrzeit (leer = ganzer Tag) und Zeitpunkt (bei
   /// ganztägigen der Tagesbeginn)
   fireDate         DateTime       @db.Date

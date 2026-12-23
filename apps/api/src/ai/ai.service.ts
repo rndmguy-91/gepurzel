@@ -8,6 +8,7 @@ import {
   type AiChatInput,
   type AiChatReply,
   type AiDataKey,
+  type AiReference,
 } from '@gepurzel/shared';
 import type { AuthContext } from '../auth/auth-context';
 import { InjectConfig } from '../config/config.module';
@@ -15,6 +16,7 @@ import type { Env } from '../config/env';
 import { HouseholdService } from '../household/household.service';
 import { buildInstructions } from './ai.instructions';
 import { OpenAiProvider } from './providers/openai.provider';
+import { ReferencesService } from './references.service';
 import { ToolRegistry, type ToolCallResult } from './tools/tool.registry';
 import type { ToolContext } from './tools/tool.types';
 
@@ -52,6 +54,7 @@ export class AiService {
     private readonly provider: OpenAiProvider,
     private readonly registry: ToolRegistry,
     private readonly household: HouseholdService,
+    private readonly references: ReferencesService,
     @InjectConfig() private readonly config: Env,
   ) {}
 
@@ -69,7 +72,12 @@ export class AiService {
 
   async chat(auth: AuthContext, raw: AiChatInput): Promise<AiChatReply> {
     const input = aiChatInputSchema.parse(raw);
-    const base = { actions: [] as AiAction[], invalidate: [] as AiDataKey[] };
+    const base = {
+      actions: [] as AiAction[],
+      references: [],
+      resolved: [],
+      invalidate: [] as AiDataKey[],
+    };
     if (!this.provider.available) {
       return { ...base, reply: UNAVAILABLE, available: false, status: 'unavailable' };
     }
@@ -118,13 +126,16 @@ export class AiService {
     ];
 
     const actions: AiAction[] = [];
+    const references: AiReference[] = [];
     const affected = new Set<AiDataKey>();
     // Gleicher Schreibaufruf mit gleichen Parametern nur einmal ausführen
     const writes = new Map<string, ToolCallResult>();
     let calls = 0;
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), AI_LIMITS.totalMs);
-    const finish = (reply: string, status: AiChatReply['status']): AiChatReply => ({
+    // Verweise auch bei einem Fehler: was bis dahin geändert wurde, ist geändert
+    const finish = async (reply: string, status: AiChatReply['status']): Promise<AiChatReply> => ({
+      ...(await this.references.forReply(ctx.householdId, references)),
       reply: reply.trim().slice(0, AI_LIMITS.replyChars),
       available: true,
       status,
@@ -151,7 +162,7 @@ export class AiService {
         if (functionCalls.length === 0) {
           const text = response.output_text?.trim();
           if (!text)
-            return finish(
+            return await finish(
               'Darauf habe ich gerade keine Antwort. Magst du es anders formulieren?',
               'error',
             );
@@ -160,7 +171,7 @@ export class AiService {
             : text.endsWith('?')
               ? 'question'
               : 'answer';
-          return finish(text, status);
+          return await finish(text, status);
         }
 
         conversation.push(...toResponseInputItems(response.output));
@@ -189,7 +200,10 @@ export class AiService {
                 label: result.label ?? result.tool,
                 ok: result.ok,
               });
-              if (result.ok) result.affects.forEach((k) => affected.add(k));
+              if (result.ok) {
+                result.affects.forEach((k) => affected.add(k));
+                references.push(...(result.references ?? []));
+              }
             }
           }
           conversation.push({
@@ -199,7 +213,7 @@ export class AiService {
           });
         }
       }
-      return finish(
+      return await finish(
         'Das waren mehr Schritte, als ich auf einmal schaffe. Magst du die Anfrage aufteilen?',
         'error',
       );

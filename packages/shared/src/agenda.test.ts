@@ -53,6 +53,7 @@ function event(title: string, start: string, end: string, people = [CHRISTOPH]):
     title,
     notes: null,
     location: null,
+    groupId: null,
     startsAt: new Date(start).toISOString(),
     endsAt: new Date(end).toISOString(),
     allDay: false,

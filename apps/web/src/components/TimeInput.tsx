@@ -1,11 +1,4 @@
-import {
-  useId,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FocusEvent,
-  type KeyboardEvent,
-} from 'react';
+import { useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent } from 'react';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /**
@@ -46,7 +39,6 @@ export function TimeInput({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const labelId = useId();
   const hours = useRef<HTMLInputElement>(null);
   const minutes = useRef<HTMLInputElement>(null);
   // Während der Eingabe zählt der Entwurf, sonst der Wert von außen
@@ -149,48 +141,45 @@ export function TimeInput({
   } as const;
 
   return (
-    <div className="field">
-      <span id={labelId}>{label}</span>
-      <div
-        className="time-input"
-        role="group"
-        aria-labelledby={labelId}
-        onBlur={onBlur}
-        onClick={(e) => {
-          // Tipp neben die Ziffern: zu den Stunden
-          if (e.target === e.currentTarget) hours.current?.focus();
+    <div
+      className="time-input"
+      role="group"
+      aria-label={label}
+      onBlur={onBlur}
+      onClick={(e) => {
+        // Tipp neben die Ziffern: zu den Stunden
+        if (e.target === e.currentTarget) hours.current?.focus();
+      }}
+    >
+      <input
+        {...common}
+        ref={hours}
+        aria-label={`${label}, Stunden`}
+        placeholder="--"
+        value={shown.h}
+        onChange={onHours}
+      />
+      <span aria-hidden>:</span>
+      <input
+        {...common}
+        ref={minutes}
+        aria-label={`${label}, Minuten`}
+        onFocus={(e) => {
+          // von außen angetippt: immer bei den Stunden anfangen
+          if (e.relatedTarget !== hours.current) {
+            hours.current?.focus();
+            return;
+          }
+          select(e);
         }}
-      >
-        <input
-          {...common}
-          ref={hours}
-          aria-label={`${label}, Stunden`}
-          placeholder="--"
-          value={shown.h}
-          onChange={onHours}
-        />
-        <span aria-hidden>:</span>
-        <input
-          {...common}
-          ref={minutes}
-          aria-label={`${label}, Minuten`}
-          onFocus={(e) => {
-            // von außen angetippt: immer bei den Stunden anfangen
-            if (e.relatedTarget !== hours.current) {
-              hours.current?.focus();
-              return;
-            }
-            select(e);
-          }}
-          placeholder="--"
-          value={shown.m}
-          onChange={onMinutes}
-          onKeyDown={(e) => {
-            common.onKeyDown(e);
-            onMinutesKey(e);
-          }}
-        />
-      </div>
+        placeholder="--"
+        value={shown.m}
+        onChange={onMinutes}
+        onKeyDown={(e) => {
+          common.onKeyDown(e);
+          onMinutesKey(e);
+        }}
+      />
     </div>
   );
 }

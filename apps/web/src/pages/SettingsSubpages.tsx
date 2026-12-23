@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router';
 import {
-  CaretRightIcon,
   CheckIcon,
   EyedropperIcon,
   FileArrowUpIcon,
@@ -32,7 +30,11 @@ import {
 import { Avatar } from '../components/Avatar';
 import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
-import { ACCENT_PRESETS, DEFAULT_ACCENT, applyAccent } from '../lib/theme';
+import { ActionRow, FormGroup, FormRow, ListGroup, ListRow } from '../components/List';
+import { Notice } from '../components/Notice';
+import { Section } from '../components/Section';
+import { plainLabel } from '../lib/noAutofill';
+import { ACCENT_PRESETS, DEFAULT_ACCENT, applyAccent, deriveTheme } from '../lib/theme';
 
 /**
  * Einstellungen › Profil: alles zur eigenen Person – Name, E-Mail, Emoji, Farbe, Passwort – und
@@ -41,19 +43,16 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT, applyAccent } from '../lib/theme';
 export function ProfilePage({ me }: { me: Me }) {
   const logout = useLogout();
   return (
-    <div className="account-page">
+    <div className="page-content">
       <ProfileForm me={me} />
       <EmojiSection me={me} />
       <AccentSection me={me} />
       <PasswordForm />
-      <button
-        className="button secondary block"
-        onClick={() => logout.mutate()}
-        disabled={logout.isPending}
-      >
-        <SignOutIcon className="icon-sm" aria-hidden />
-        Abmelden
-      </button>
+      <ListGroup>
+        <ActionRow icon={SignOutIcon} disabled={logout.isPending} onClick={() => logout.mutate()}>
+          Abmelden
+        </ActionRow>
+      </ListGroup>
     </div>
   );
 }
@@ -70,44 +69,21 @@ export function HouseholdAdminPage({ me }: { me: Me }) {
   });
 
   return (
-    <div className="account-page">
+    <div className="page-content">
       <MyHouseholds me={me} />
 
-      <section className="section">
-        <h2 className="section-title">Mitglieder · {me.household.name}</h2>
-        <ul className="list">
-          {members.data?.map((m) => (
-            <li key={m.id}>
-              <div className="list-row">
-                <Avatar name={m.displayName} emoji={m.emoji} size="sm" />
-                <span className="list-row-text">
-                  {m.displayName}
-                  {m.id === me.user.id ? ' (du)' : ''}
-                  <small>{m.email}</small>
-                </span>
-                {m.role === 'OWNER' && <span className="tag">Verwaltung</span>}
-              </div>
-            </li>
-          ))}
-        </ul>
-        {me.household.role === 'OWNER' && <AddMemberForm />}
-      </section>
+      <Members me={me} members={members.data} />
 
-      <section className="section">
-        <h2 className="section-title">Daten</h2>
-        <ul className="list">
-          <li>
-            <Link to="import" className="list-row overview-row">
-              <FileArrowUpIcon className="icon-md" aria-hidden />
-              <span className="overview-text">
-                <strong>Datenimport</strong>
-                <span>Kalenderdateien (ICS), z. B. Müllabfuhr</span>
-              </span>
-              <CaretRightIcon className="icon-sm" aria-hidden />
-            </Link>
-          </li>
-        </ul>
-      </section>
+      <Section title="Daten">
+        <ListGroup>
+          <ListRow
+            to="import"
+            icon={FileArrowUpIcon}
+            label="Datenimport"
+            detail="Kalenderdateien (ICS), z. B. Müllabfuhr"
+          />
+        </ListGroup>
+      </Section>
     </div>
   );
 }
@@ -132,41 +108,42 @@ function ProfileForm({ me }: { me: Me }) {
   }
 
   return (
-    <section className="section">
+    <form className="page-content" onSubmit={onSubmit} noValidate>
       <div className="profile-head">
         <Avatar name={me.user.displayName} emoji={me.user.emoji} />
-        <span className="overview-text">
-          <strong>{me.user.displayName}</strong>
-          <span>{me.user.email}</span>
-        </span>
+        <h2>{me.user.displayName}</h2>
       </div>
-      <form className="card form-card" onSubmit={onSubmit} noValidate>
-        <Field
-          label="Name"
-          value={displayName}
-          onChange={(e) => {
-            setDisplayName(e.target.value);
-            setSaved(false);
-          }}
-        />
-        <Field
-          label="E-Mail"
-          // Text mit E-Mail-Tastatur statt type="email": weniger Anlass für Safaris Vorschläge
-          inputMode="email"
-          autoCapitalize="none"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
-            setSaved(false);
-          }}
-        />
+      <Section title="Meine Daten">
+        <ListGroup>
+          <Field
+            label="Name"
+            value={displayName}
+            onChange={(e) => {
+              setDisplayName(e.target.value);
+              setSaved(false);
+            }}
+          />
+          <Field
+            label="E-Mail"
+            // Text mit E-Mail-Tastatur statt type="email": weniger Anlass für Safaris Vorschläge
+            inputMode="email"
+            autoCapitalize="none"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setSaved(false);
+            }}
+          />
+        </ListGroup>
         <FormError error={validationError ?? update.error} />
-        {saved && !changed && <p className="form-hint">Gespeichert.</p>}
-        <button className="button block" type="submit" disabled={!changed || update.isPending}>
-          Speichern
-        </button>
-      </form>
-    </section>
+        {saved && !changed && <Notice tone="success">Gespeichert.</Notice>}
+        {changed && (
+          <button className="button block" type="submit" disabled={update.isPending}>
+            Speichern
+          </button>
+        )}
+      </Section>
+    </form>
   );
 }
 
@@ -200,50 +177,103 @@ function PasswordForm() {
   }
 
   return (
-    <section className="section">
-      <h2 className="section-title">Passwort</h2>
-      {done && <p className="form-hint">Passwort geändert. Andere Geräte wurden abgemeldet.</p>}
+    <Section title="Passwort">
+      {done && <Notice tone="success">Passwort geändert. Andere Geräte wurden abgemeldet.</Notice>}
       {open ? (
-        <form className="card form-card" onSubmit={onSubmit} noValidate>
-          <Field
-            label="Bisheriges Passwort"
-            name="currentPassword"
-            type="password"
-            autoComplete="current-password"
-          />
-          <Field
-            label="Neues Passwort (mind. 10 Zeichen)"
-            name="newPassword"
-            type="password"
-            autoComplete="new-password"
-          />
-          <Field
-            label="Neues Passwort wiederholen"
-            name="repeat"
-            type="password"
-            autoComplete="new-password"
-          />
+        <form onSubmit={onSubmit} noValidate>
+          <ListGroup>
+            <Field
+              label="Bisheriges Passwort"
+              name="currentPassword"
+              type="password"
+              autoComplete="current-password"
+            />
+            <Field
+              label="Neues Passwort (mind. 10 Zeichen)"
+              name="newPassword"
+              type="password"
+              autoComplete="new-password"
+            />
+            <Field
+              label="Neues Passwort wiederholen"
+              name="repeat"
+              type="password"
+              autoComplete="new-password"
+            />
+          </ListGroup>
           <FormError error={validationError ?? change.error} />
-          <button className="button block" type="submit" disabled={change.isPending}>
-            Passwort ändern
-          </button>
-          <button className="button secondary block" type="button" onClick={() => setOpen(false)}>
-            Abbrechen
-          </button>
+          <FormButtons
+            submit="Speichern"
+            pending={change.isPending}
+            onCancel={() => setOpen(false)}
+          />
         </form>
       ) : (
-        <button className="button secondary block" onClick={() => setOpen(true)}>
-          <KeyIcon className="icon-sm" aria-hidden />
-          Passwort ändern
-        </button>
+        <ListGroup>
+          <ActionRow icon={KeyIcon} onClick={() => setOpen(true)}>
+            Passwort ändern
+          </ActionRow>
+        </ListGroup>
       )}
-    </section>
+    </Section>
   );
 }
 
-function AddMemberForm() {
+/** Abbrechen und Absenden unter einem Formular auf der Seite */
+function FormButtons({
+  submit,
+  pending,
+  onCancel,
+}: {
+  submit: string;
+  pending: boolean;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="button-row">
+      <button className="button secondary" type="button" onClick={onCancel}>
+        Abbrechen
+      </button>
+      <button className="button" type="submit" disabled={pending}>
+        {submit}
+      </button>
+    </div>
+  );
+}
+
+/** Mitglieder des aktiven Haushalts; wer verwaltet, fügt hier Personen hinzu */
+function Members({ me, members }: { me: Me; members: Member[] | undefined }) {
+  const [adding, setAdding] = useState(false);
+  const canAdd = me.household.role === 'OWNER';
+  return (
+    <Section title={`Mitglieder · ${me.household.name}`}>
+      <ListGroup as="ul">
+        {members?.map((m) => (
+          <li key={m.id}>
+            <ListRow
+              leading={<Avatar name={m.displayName} emoji={m.emoji} size="sm" />}
+              leadingSize="avatar"
+              label={`${m.displayName}${m.id === me.user.id ? ' (du)' : ''}`}
+              detail={m.email}
+              value={m.role === 'OWNER' && 'Verwaltung'}
+            />
+          </li>
+        ))}
+        {canAdd && !adding && (
+          <li>
+            <ActionRow icon={UserPlusIcon} onClick={() => setAdding(true)}>
+              Person hinzufügen
+            </ActionRow>
+          </li>
+        )}
+      </ListGroup>
+      {adding && <AddMemberForm onDone={() => setAdding(false)} />}
+    </Section>
+  );
+}
+
+function AddMemberForm({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
   const [validationError, setValidationError] = useState<Error | null>(null);
   const create = useMutation({
     mutationFn: (body: unknown) => api<Member>('/household/members', { method: 'POST', body }),
@@ -252,51 +282,40 @@ function AddMemberForm() {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const parsed = createMemberSchema.safeParse(Object.fromEntries(new FormData(form)));
+    const parsed = createMemberSchema.safeParse(
+      Object.fromEntries(new FormData(event.currentTarget)),
+    );
     if (!parsed.success) {
       setValidationError(new Error(parsed.error.issues[0]?.message));
       return;
     }
     setValidationError(null);
     create.mutate(parsed.data, {
-      onSuccess: () => {
-        form.reset();
-        setOpen(false);
-      },
+      onSuccess: onDone,
     });
   }
 
-  if (!open) {
-    return (
-      <button className="button secondary block" onClick={() => setOpen(true)}>
-        <UserPlusIcon className="icon-sm" aria-hidden />
-        Person hinzufügen
-      </button>
-    );
-  }
-
   return (
-    <form className="card" autoComplete="off" onSubmit={onSubmit} noValidate>
-      <h3>Person hinzufügen</h3>
-      <Field label="Name" name="displayName" required />
-      <Field label="E-Mail" name="email" inputMode="email" autoCapitalize="none" required />
-      <Field
-        label="Startpasswort (nur für neue Konten, mind. 10 Zeichen)"
-        name="password"
-        type="password"
-        autoComplete="new-password"
-      />
-      <p className="form-hint">
-        Hat die Person schon ein Konto (z. B. aus einem anderen Haushalt), reicht die E-Mail.
-      </p>
+    <form autoComplete="off" onSubmit={onSubmit} noValidate>
+      <div>
+        <FormGroup label="Person hinzufügen">
+          <ListGroup>
+            <Field label="Name" name="displayName" required />
+            <Field label="E-Mail" name="email" inputMode="email" autoCapitalize="none" required />
+            <Field
+              label="Startpasswort (nur für neue Konten, mind. 10 Zeichen)"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+            />
+          </ListGroup>
+        </FormGroup>
+        <p className="form-hint">
+          Hat die Person schon ein Konto (z. B. aus einem anderen Haushalt), reicht die E-Mail.
+        </p>
+      </div>
       <FormError error={validationError ?? create.error} />
-      <button className="button block" type="submit" disabled={create.isPending}>
-        Hinzufügen
-      </button>
-      <button className="button secondary block" type="button" onClick={() => setOpen(false)}>
-        Abbrechen
-      </button>
+      <FormButtons submit="Hinzufügen" pending={create.isPending} onCancel={onDone} />
     </form>
   );
 }
@@ -328,97 +347,97 @@ function MyHouseholds({ me }: { me: Me }) {
   }
 
   return (
-    <section className="section">
-      <h2 className="section-title">Haushalte</h2>
-      <ul className="list">
-        {me.households.map((household) => {
-          const active = household.id === me.household.id;
-          return (
-            <li key={household.id}>
-              <div className="list-row household-row">
-                <button
-                  type="button"
-                  className="household-switch"
+    <Section title="Haushalte">
+      <div>
+        <ListGroup as="ul">
+          {me.households.map((household) => {
+            const active = household.id === me.household.id;
+            const switchTo = () => switchHousehold.mutate({ householdId: household.id });
+            return (
+              <li key={household.id}>
+                <ListRow
                   aria-current={active ? 'true' : undefined}
-                  disabled={active || switchHousehold.isPending}
-                  onClick={() => switchHousehold.mutate({ householdId: household.id })}
-                >
-                  <HouseIcon className="icon-md" weight={active ? 'fill' : 'regular'} aria-hidden />
-                  <span className="list-row-text">
-                    {household.name}
-                    <small>
-                      {active ? 'Aktiv' : 'Antippen zum Wechseln'}
-                      {household.role === 'OWNER' ? ' · du verwaltest ihn' : ''}
-                    </small>
-                  </span>
-                  {active && <CheckIcon className="icon-sm" aria-hidden />}
-                </button>
-                {me.households.length > 1 &&
-                  (leaving === household.id ? (
-                    <button
-                      type="button"
-                      className="button danger small"
-                      disabled={leave.isPending}
-                      onClick={() =>
-                        leave.mutate(
-                          { householdId: household.id },
-                          { onSettled: () => setLeaving(null) },
-                        )
-                      }
-                    >
-                      Wirklich verlassen?
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="button secondary small"
-                      onClick={() => setLeaving(household.id)}
-                    >
-                      Verlassen
-                    </button>
-                  ))}
-              </div>
+                  icon={HouseIcon}
+                  label={household.name}
+                  detail={[
+                    active ? 'Aktiv' : 'Antippen zum Wechseln',
+                    household.role === 'OWNER' ? 'du verwaltest ihn' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  value={
+                    active && (
+                      <CheckIcon className="icon-sm list-row-check" weight="bold" aria-hidden />
+                    )
+                  }
+                  chevron={false}
+                  onClick={active || switchHousehold.isPending ? undefined : switchTo}
+                  actions={
+                    me.households.length > 1 && (
+                      <button
+                        type="button"
+                        className={
+                          leaving === household.id ? 'text-button danger' : 'text-button quiet'
+                        }
+                        disabled={leave.isPending}
+                        onClick={() =>
+                          leaving === household.id
+                            ? leave.mutate(
+                                { householdId: household.id },
+                                { onSettled: () => setLeaving(null) },
+                              )
+                            : setLeaving(household.id)
+                        }
+                      >
+                        {leaving === household.id ? 'Wirklich verlassen?' : 'Verlassen'}
+                      </button>
+                    )
+                  }
+                />
+              </li>
+            );
+          })}
+          {!creating && (
+            <li>
+              <ActionRow icon={PlusIcon} onClick={() => setCreating(true)}>
+                Neuer Haushalt
+              </ActionRow>
             </li>
-          );
-        })}
-      </ul>
+          )}
+        </ListGroup>
+        <p className="form-hint">
+          Einem anderen Haushalt trittst du bei, wenn dich jemand von dort mit deiner E-Mail-Adresse
+          hinzufügt.
+        </p>
+      </div>
       <FormError error={switchHousehold.error ?? leave.error} />
-      {creating ? (
-        <form className="card form-card" autoComplete="off" onSubmit={onCreate}>
-          <h3>Neuer Haushalt</h3>
-          <Field
-            label="Name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="z. B. Ferienhaus"
-            required
-            maxLength={80}
-            autoFocus
-          />
-          <p className="form-hint">Du verwaltest ihn und wechselst direkt hinein.</p>
+      {creating && (
+        <form autoComplete="off" onSubmit={onCreate}>
+          <div>
+            <FormGroup label="Neuer Haushalt">
+              <ListGroup>
+                <Field
+                  label="Name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="z. B. Ferienhaus"
+                  required
+                  maxLength={80}
+                  autoFocus
+                />
+              </ListGroup>
+            </FormGroup>
+            <p className="form-hint">Du verwaltest ihn und wechselst direkt hinein.</p>
+          </div>
           <FormError error={createHousehold.error} />
-          <button className="button block" type="submit" disabled={createHousehold.isPending}>
-            Anlegen
-          </button>
-          <button
-            className="button secondary block"
-            type="button"
-            onClick={() => setCreating(false)}
-          >
-            Abbrechen
-          </button>
+          <FormButtons
+            submit="Anlegen"
+            pending={createHousehold.isPending}
+            onCancel={() => setCreating(false)}
+          />
         </form>
-      ) : (
-        <button className="button secondary block" onClick={() => setCreating(true)}>
-          <PlusIcon className="icon-sm" weight="bold" aria-hidden />
-          Neuer Haushalt
-        </button>
       )}
-      <p className="form-hint">
-        Einem anderen Haushalt trittst du bei, wenn dich jemand von dort mit deiner E-Mail-Adresse
-        hinzufügt.
-      </p>
-    </section>
+    </Section>
   );
 }
 
@@ -458,6 +477,10 @@ const EMOJI_CHOICES = [
   '🎮',
 ];
 
+/** Kreis in der Farbe, das Häkchen darauf lesbar */
+const accentStyle = (hex: string) =>
+  ({ '--accent-choice': hex, '--accent-on': deriveTheme(hex).onPrimary }) as CSSProperties;
+
 /**
  * Eigene Primärfarbe: 8 Vorschläge und ein Farbrad für jede andere Farbe. Die App zeigt die
  * Farbe sofort (lib/theme.ts) und speichert sie kurz danach im Konto, damit das Ziehen am
@@ -483,9 +506,8 @@ function AccentSection({ me }: { me: Me }) {
   const current = shown ?? DEFAULT_ACCENT;
   const isPreset = ACCENT_PRESETS.some((p) => p.hex === current);
   return (
-    <section className="section">
-      <h2 className="section-title">Meine Farbe</h2>
-      <div className="accent-grid" role="radiogroup" aria-label="Primärfarbe der App">
+    <Section title="Meine Farbe">
+      <div className="card choice-grid" role="radiogroup" aria-label="Primärfarbe der App">
         {ACCENT_PRESETS.map((preset) => (
           <button
             key={preset.hex}
@@ -494,8 +516,8 @@ function AccentSection({ me }: { me: Me }) {
             aria-checked={current === preset.hex}
             aria-label={preset.name}
             title={preset.name}
-            className="accent-choice"
-            style={{ '--accent-choice': preset.hex } as CSSProperties}
+            className="choice accent-choice"
+            style={accentStyle(preset.hex)}
             onClick={() => choose(preset.hex)}
           >
             {current === preset.hex && <CheckIcon weight="bold" aria-hidden />}
@@ -503,9 +525,9 @@ function AccentSection({ me }: { me: Me }) {
         ))}
         <label
           className={
-            isPreset ? 'accent-choice accent-custom' : 'accent-choice accent-custom chosen'
+            isPreset ? 'choice accent-choice accent-custom' : 'choice accent-choice chosen'
           }
-          style={isPreset ? undefined : ({ '--accent-choice': current } as CSSProperties)}
+          style={isPreset ? undefined : accentStyle(current)}
           title="Eigene Farbe"
         >
           <input
@@ -518,7 +540,7 @@ function AccentSection({ me }: { me: Me }) {
         </label>
       </div>
       <FormError error={update.error} />
-    </section>
+    </Section>
   );
 }
 
@@ -546,14 +568,13 @@ function EmojiSection({ me }: { me: Me }) {
   }
 
   return (
-    <section className="section">
-      <h2 className="section-title">Mein Emoji</h2>
-      <div className="emoji-grid" role="radiogroup" aria-label="Emoji für deinen Avatar">
+    <Section title="Mein Emoji">
+      <div className="card choice-grid" role="radiogroup" aria-label="Emoji für deinen Avatar">
         <button
           type="button"
           role="radio"
           aria-checked={!current}
-          className="emoji-choice emoji-none"
+          className="choice emoji-choice"
           onClick={() => choose(null)}
           disabled={update.isPending}
         >
@@ -568,7 +589,7 @@ function EmojiSection({ me }: { me: Me }) {
               role="radio"
               aria-checked={current === emoji}
               aria-label={emoji}
-              className="emoji-choice"
+              className="choice emoji-choice"
               onClick={() => choose(emoji)}
               disabled={update.isPending}
             >
@@ -577,20 +598,27 @@ function EmojiSection({ me }: { me: Me }) {
           ),
         )}
       </div>
-      <form className="emoji-custom" autoComplete="off" onSubmit={onCustom}>
-        <Field
-          label="Anderes Emoji"
-          value={custom}
-          onChange={(e) => setCustom(e.target.value)}
-          placeholder="z. B. 🦔"
-          maxLength={16}
-          enterKeyHint="done"
-        />
-        <button type="submit" className="button secondary" disabled={!custom || update.isPending}>
-          Übernehmen
-        </button>
+      <form autoComplete="off" onSubmit={onCustom}>
+        <ListGroup>
+          <FormRow as="label" label={plainLabel('Anderes Emoji')}>
+            <input
+              className="row-input"
+              autoComplete="off"
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              placeholder="z. B. 🦔"
+              maxLength={16}
+              enterKeyHint="done"
+            />
+            {custom && (
+              <button type="submit" className="text-button" disabled={update.isPending}>
+                Übernehmen
+              </button>
+            )}
+          </FormRow>
+        </ListGroup>
       </form>
       <FormError error={error ?? update.error} />
-    </section>
+    </Section>
   );
 }

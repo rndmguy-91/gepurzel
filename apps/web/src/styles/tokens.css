@@ -1,213 +1,237 @@
 /*
- * Design Tokens – die einzige Stelle, an der Farben, Schrift, Abstände und Radien festgelegt werden.
+ * Design-Tokens von gepurzel – die einzige Stelle für Farben, Schrift, Abstände, Radien,
+ * Schatten, Größen, Bewegung und Ebenen. Beschreibung und Regeln: docs/DESIGN.md.
  *
- * Regeln:
- * - Komponenten verwenden nur die semantischen Tokens (--color-*, --padding-*, --gap-*, --radius-* …),
- *   nie direkt die Grundwerte (--gray-*, --space-*) und nie feste Werte wie #000 oder 16px.
- * - Eine Anpassung (z. B. eine Primärfarbe) passiert hier und wirkt sofort überall.
- *
- * Grundsätzlich Schwarz-Weiß. Die Primärfarbe wählt jede Person selbst (Profil); lib/theme.ts
- * leitet daraus --color-primary, -pressed, -soft (Pastell), -ink (lesbare Schrift) und
- * --color-on-primary ab und überschreibt die Standardwerte hier (Schwarz) auf <html>.
+ * - Komponenten nutzen semantische Tokens (--color-*, --radius-card, --gap-section …), nie die
+ *   Grundwerte einer Farbe und nie feste Werte wie #fff oder 16px.
+ * - Die Akzentfarben leitet lib/theme.ts aus der persönlichen Primärfarbe ab und überschreibt
+ *   sie auf <html>. Die Werte hier gelten für den Standard #137b7c (geprüft in theme.test.ts).
+ * - Es gibt nur ein helles Farbschema. Ein dunkles ließe sich hier ergänzen, weil Komponenten
+ *   ausschließlich die Bedeutung einer Farbe kennen.
  */
 :root {
-  /* ---------- Grundpalette ---------- */
-  --white: #ffffff;
-  --gray-50: #f6f6f6;
-  --gray-100: #eeeeee;
-  --gray-200: #e0e0e0;
-  --gray-300: #cccccc;
-  --gray-500: #8c8c8c;
-  --gray-600: #6b6b6b;
-  --gray-800: #2a2a2a;
-  --gray-900: #111111;
-  --black: #000000;
+  /* ---------- Flächen ---------- */
+  --color-background: #edece8; /* warmes Graubeige: Seiten, Sheets; nie von der Primärfarbe getönt */
+  --color-surface: #ffffff; /* Listen, Karten, Formulargruppen, Eingaben */
+  --color-surface-secondary: #f6f5f2; /* auf Weiß: gedrückt, gewählt, kleine Bedienelemente */
+  --color-surface-elevated: #ffffff; /* Menüs, schwebende Elemente */
+  --color-overlay: rgb(38 38 33 / 38%); /* hinter Sheets */
 
-  /* ---------- Farben (semantisch) ---------- */
-  --color-bg: var(--white); /* Seitenhintergrund */
-  --color-surface: var(--gray-50); /* Karten, Gruppen, Eingabefelder */
-  --color-surface-pressed: var(--gray-100);
-  --color-text: var(--gray-900);
-  --color-text-muted: var(--gray-600);
-  --color-text-subtle: var(--gray-500);
-  --color-border: var(--gray-200);
-  --color-border-strong: var(--gray-300);
+  /* ---------- Text ---------- */
+  --color-text-primary: #262621;
+  --color-text-secondary: #6f6b62;
+  --color-text-tertiary: #8b867b; /* Pfeile, Zusatzsymbole */
+  --color-text-placeholder: #8b867b;
+  --color-text-disabled: #aaa59a;
 
-  --color-primary: var(--gray-900); /* persönliche Primärfarbe, Standard Schwarz */
-  --color-primary-pressed: var(--black);
-  --color-on-primary: var(--white);
-  --color-primary-soft: #dedede; /* Pastell: Hintergrund gewählter Chips und Flächen */
-  --color-primary-ink: var(--gray-900); /* Primärfarbe als lesbare Schrift auf Weiß/Pastell */
-  --color-secondary: var(--gray-100); /* später: Zweitfarbe */
-  --color-secondary-pressed: var(--gray-200);
-  --color-on-secondary: var(--gray-900);
+  /* ---------- Akzent (aus der Primärfarbe abgeleitet, siehe lib/theme.ts) ---------- */
+  --color-primary: #137b7c;
+  --color-primary-hover: #117172;
+  --color-primary-pressed: #106566;
+  --color-primary-text: #117172; /* als Schrift und Symbol auf Weiß, Graubeige und Subtle lesbar */
+  --color-primary-subtle: #e3efef; /* 12 % in Weiß: gewählte und aktive Flächen */
+  --color-primary-muted: #b8d7d8; /* 30 % in Weiß: Ränder, Fortschritt, gemeinsame Termine */
+  --color-on-primary: #ffffff;
+  --color-secondary: #3c7470; /* ruhiger Begleiter: Schrift auf Secondary Background */
+  --color-secondary-background: #e8eeeb;
+  --color-focus: var(--color-primary-text);
 
-  --color-danger: var(--gray-900); /* Fehler: vorerst schwarz, mit Symbol gekennzeichnet */
-  --color-focus: var(--color-primary-ink);
-  --color-tab-active: var(--color-primary-ink);
-  --color-tab-inactive: var(--gray-500);
+  /* ---------- Linien ---------- */
+  --color-divider: #e9e7e1; /* zwischen Zeilen einer Gruppe */
+  --color-border: #d9d6cd; /* leere Checkbox, Schalter aus, Griff */
+
+  /* ---------- Status: nur mit echter Bedeutung ---------- */
+  --color-success: #2a7043;
+  --color-warning: #8a5a00;
+  --color-error: #b3362b;
+  --color-destructive: #b3362b;
+  --color-info: #2c6387;
 
   /* ---------- Schrift ---------- */
   --font-family:
     'Google Sans Variable', 'Google Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  --font-size-xs: 0.6875rem; /* 11px – Tab-Beschriftung */
-  --font-size-sm: 0.8125rem; /* 13px – Hinweise */
-  --font-size-md: 1rem; /* 16px – Fließtext, Eingaben (verhindert Zoom auf iOS) */
-  --font-size-lg: 1.125rem; /* 18px */
-  --font-size-xl: 1.375rem; /* 22px – Abschnittsüberschrift */
-  --font-size-2xl: 1.75rem; /* 28px */
-  --font-size-3xl: 2.125rem; /* 34px */
-  --font-size-page-title: var(--font-size-2xl); /* Seitentitel (h1) */
+  --font-size-micro: 0.625rem; /* 10px – nur Zahlen und Kürzel auf engstem Raum (Kalender, Avatar) */
+  --font-size-xs: 0.75rem; /* 12px – Gruppenüberschrift, Badge */
+  --font-size-sm: 0.8125rem; /* 13px – Zweitzeile, Navigation, Chips */
+  --font-size-md: 1rem; /* 16px – Listen, Fließtext, Eingaben (kleiner zoomt iOS hinein) */
+  --font-size-lg: 1.125rem; /* 18px – Abschnittsüberschrift */
+  --font-size-xl: 1.375rem; /* 22px – Titel eines Eintrags */
+  --font-size-2xl: 1.75rem; /* 28px – Seitentitel */
 
-  --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --font-weight-bold: 700;
 
-  --line-height-tight: 1.1;
+  --line-height-tight: 1.15;
   --line-height-snug: 1.3;
   --line-height-normal: 1.5;
 
   --tracking-heading: -0.05em; /* entspricht -50 Laufweite in Figma/Adobe */
-  --tracking-normal: 0;
+  --tracking-caps: 0.04em; /* kleine Gruppenüberschriften in Großbuchstaben */
 
   /* ---------- Abstände (4px-Raster) ---------- */
-  --space-0: 0;
-  --space-1: 0.25rem; /* 4px */
-  --space-2: 0.5rem; /* 8px */
-  --space-3: 0.75rem; /* 12px */
-  --space-4: 1rem; /* 16px */
-  --space-5: 1.25rem; /* 20px */
-  --space-6: 1.5rem; /* 24px */
-  --space-8: 2rem; /* 32px */
-  --space-10: 2.5rem; /* 40px */
-  --space-12: 3rem; /* 48px */
+  --space-half: 0.125rem; /* 2px – nur für Feinausgleich */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
 
-  /* Innenabstände */
-  --padding-page-x: var(--space-5);
-  /* Abstand unter der Statusleiste: iOS legt dort in installierten Web-Apps eine
-     Unschärfe über den Inhalt, die Überschrift muss darunter beginnen */
-  --padding-page-top: var(--space-6);
-  --padding-page-bottom: var(--space-8);
-  --padding-card: var(--space-4);
-  --padding-row-y: var(--space-3);
-  --padding-row-x: var(--space-4);
-  --padding-control-y: var(--space-3);
-  --padding-control-x: var(--space-5);
-
-  /* Zwischenabstände (gap) */
-  --gap-xs: var(--space-1);
-  --gap-sm: var(--space-2);
-  --gap-md: var(--space-3);
-  --gap-lg: var(--space-4);
-  --gap-section: var(--space-8);
+  --page-padding-inline: var(--space-5);
+  /* Unter der Statusleiste: iOS legt dort in installierten Web-Apps eine Unschärfe über den
+     Inhalt, die Überschrift muss darunter beginnen */
+  --page-padding-top: var(--space-6);
+  --page-padding-bottom: var(--space-8);
+  --section-gap: var(--space-8); /* zwischen Abschnitten einer Seite */
+  --heading-gap: var(--space-3); /* Abschnittsüberschrift → Gruppe */
+  --group-gap: var(--space-4); /* zwischen Gruppen in Sheets und Formularen */
+  --card-padding: var(--space-4);
+  --list-item-padding-inline: var(--space-4);
+  --list-item-padding-block: var(--space-2);
+  --icon-text-gap: var(--space-3);
+  --form-field-gap: var(--space-4);
+  --control-gap: var(--space-2); /* zwischen Chips, Knöpfen, Kacheln */
 
   /* ---------- Radien ---------- */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
-  --radius-full: 999px;
+  --radius-small: 8px; /* Kalendereinträge, kleine Flächen */
+  --radius-control: 14px; /* Buttons, Kacheln in Zeilen, Menüpunkte */
+  --radius-card: 20px; /* Listengruppen, Karten, Menüs, Sprechblasen */
+  --radius-sheet: 28px;
+  --radius-full: 999px; /* Kreise, Kapseln */
 
-  --radius-card: var(--radius-lg);
-  --radius-control: var(--radius-md);
-
-  /* ---------- Rahmen, Schatten ---------- */
+  /* ---------- Linien und Schatten ---------- */
+  --divider-width: 1px;
   --border-width: 1px;
+  --control-border-width: 2px;
   --focus-ring-width: 2px;
-  --shadow-raised: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 12px rgb(0 0 0 / 6%);
+
+  --shadow-rgb: 38 38 33;
+  --shadow-raised: 0 1px 2px rgb(var(--shadow-rgb) / 5%), 0 4px 12px rgb(var(--shadow-rgb) / 6%);
+  --shadow-floating: 0 1px 2px rgb(var(--shadow-rgb) / 5%), 0 6px 20px rgb(var(--shadow-rgb) / 10%);
+  --shadow-menu: 0 2px 6px rgb(var(--shadow-rgb) / 5%), 0 12px 32px rgb(var(--shadow-rgb) / 14%);
+  --shadow-sheet: 0 -4px 32px rgb(var(--shadow-rgb) / 12%);
+  --blur-floating: 16px;
 
   /* ---------- Größen ---------- */
-  --size-touch: 44px; /* Mindestgröße für Tippflächen (Apple-Richtlinie) */
-  --size-avatar: 44px; /* Profilbild oben im Tab „Mehr“ */
-  --size-avatar-sm: 32px; /* Avatar in Listen, z. B. Mitglieder */
-  --size-avatar-xs: 22px; /* Personen an Terminen und Aufgaben */
-  --size-timeline-time: 44px; /* Uhrzeit-Spalte im Tagesablauf */
-  --size-icon-xs: 14px;
+  --size-touch: 44px; /* Mindestgröße für Tippflächen */
+  --size-row: 54px; /* Zeile einer Listengruppe */
+  --size-button: 48px;
+  --size-control: 36px; /* Chips, Plus, Umschalter, Datum und Uhrzeit */
+  --size-input-bar: 48px;
+  --size-check: 24px;
+  --size-switch-width: 51px;
+  --size-switch-height: 31px;
+  --size-tile: 46px; /* Kalenderkachel, Bild vor einer Zeile */
+  --size-badge: 32px; /* runder Untergrund für ein Artikelsymbol */
+  --size-avatar-xs: 26px; /* Personen in Listen */
+  --size-avatar-sm: 32px; /* Mitglieder, „Für wen?“ */
+  --size-avatar-md: 44px; /* eigenes Profil */
+  --size-icon-xs: 14px; /* Pfeile, Symbole in der Zweitzeile */
   --size-icon-sm: 20px;
   --size-icon-md: 24px;
-  --size-icon-lg: 40px;
-  --size-tabbar: 56px; /* ohne Home-Indikator-Bereich des iPhones */
+  --size-icon-lg: 40px; /* leerer Zustand */
+  --size-dot: 10px;
   --size-content-max: 640px;
+  --size-form-max: 400px;
+  --size-menu-min: 220px;
+  --size-tile-grid: 104px; /* Kachel in der Einkaufsliste */
+  --size-attachment: 56px;
+  --size-progress: 4px;
 
-  /* ---------- Bewegung, Ebenen ---------- */
-  --duration-fast: 120ms;
-  --duration-collapse: 240ms; /* Auf- und Zuklappen von Kästen */
-  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
-  --z-tabbar: 10;
-  --z-pull-refresh: 20; /* Kreis beim Aktualisieren, über Kopfzeilen */
-  --z-sticky: 5;
-  --size-header-fade: var(--space-4); /* weicher Übergang unter festen Kopfzeilen */
+  /* ---------- Schwebende Navigation ---------- */
+  --size-tabbar: 56px;
+  --size-ai-button: var(--size-tabbar);
+  --navigation-padding-inline: var(--space-4);
+  /* knapp über dem Home-Indikator, ohne ihn 12px */
+  --navigation-offset: max(var(--space-3), calc(env(safe-area-inset-bottom) - var(--space-2)));
+  /* Platz, den die Navigation unten insgesamt belegt */
+  --size-navigation: calc(var(--navigation-offset) + var(--size-tabbar));
+  --color-floating: color-mix(in srgb, var(--color-surface-elevated) 86%, transparent);
+  --color-floating-border: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
+
+  /* ---------- Sheets und Kopfzeilen ---------- */
+  --size-sheet: calc(100dvh - env(safe-area-inset-top) - var(--space-3));
+  --size-grabber-width: 36px;
+  --size-grabber-height: 5px;
+  --size-header-fade: var(--space-2); /* weicher Übergang unter festen Kopfzeilen */
+
+  /* ---------- KI-Chat ---------- */
+  --size-chat-shark: 52px;
+  --size-ai-mascot: 88px;
 
   /* ---------- Bewegung ---------- */
-  --duration-transition: 280ms; /* Zoomen und Blättern */
-  --ease-transition: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-medium: 240ms; /* Auf- und Zuklappen */
+  --duration-slow: 280ms; /* Zoomen und Blättern im Kalender */
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --easing-emphasized: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* ---------- Ebenen ---------- */
+  --z-raised: 1;
+  --z-sticky: 5;
+  --z-header: 6;
+  --z-navigation: 10;
+  --z-menu: 11;
+  --z-refresh: 20;
 
   /* ---------- Kalender ---------- */
-  /* feste Kopfzeile im Kalender (ohne Statusleiste): Abstand oben + Zeile mit Titel und Buttons */
   --size-calendar-title: 40px;
-  /* fester Kopf im Kalender: Chip-Reihe von Planung + Titelzeile */
+  /* fester Kopf: Chip-Reihe von Planung + Titelzeile */
   --size-calendar-header: calc(
-    var(--padding-page-top) + var(--size-chip) + var(--gap-sm) + var(--size-calendar-title) +
+    var(--page-padding-top) + var(--size-control) + var(--space-2) + var(--size-calendar-title) +
       var(--space-2)
   );
-  --calendar-hour-height: 64px; /* Höhe einer Stunde in der Tagesansicht */
-  --calendar-month-day-height: 96px; /* Tag im Monat: Zahl + bis zu drei Einträge + „+n“ */
-  --calendar-gutter: 3rem; /* Breite der Uhrzeitspalte */
-  --calendar-event-inset: 2px; /* Abstand der Termine zum Spaltenrand */
-  --color-event-single-bg: var(--color-primary-soft); /* Termin einer Person: Pastell */
-  --color-event-single-text: var(--color-on-secondary);
-  --color-event-single-marker: var(--color-primary); /* Markierungsstreifen links */
-  --color-event-shared-bg: var(--color-primary); /* gemeinsamer Termin */
-  --color-event-shared-text: var(--color-on-primary);
-  --color-now: var(--color-primary); /* Linie für die aktuelle Uhrzeit */
+  --calendar-hour-height: 64px;
+  --calendar-month-day-height: 96px; /* Zahl + bis zu drei Einträge + „+n“ */
+  --calendar-gutter: 3rem; /* Uhrzeitspalte */
+  --calendar-event-inset: 2px;
+  --size-day-number: 26px;
+  --color-event-single: var(--color-primary-subtle); /* Termin einer Person */
+  --color-event-shared: var(--color-primary-muted); /* gemeinsamer Termin */
 
-  /* ---------- KI-Leiste ---------- */
-  --size-ai-bar: 44px; /* Höhe der schwebenden KI-Leiste auf Home */
-  --size-sheet-grabber-width: 36px; /* Griff oben im Sheet */
-  --size-sheet-grabber-height: 5px;
-  /* KI-Chat: eigene Nachrichten in Pastell mit Primärschrift, Antworten hellgrau */
-  --color-chat-user-bg: var(--color-primary-soft);
-  --color-chat-user-text: var(--color-primary-ink);
-  --color-chat-assistant-bg: var(--gray-100);
-  --color-chat-assistant-text: var(--color-text);
-  /* Höhe von Chips und kleinen Bedienelementen in Leisten (Chips, Umschalter, Markt-Auswahl) */
-  --size-chip: 36px;
-  /* Runder Aktionsknopf oben rechts (Plus, Ansicht): überall gleich, so hoch wie die Chips */
-  --size-fab: var(--size-chip);
-  --size-fab-icon: var(--size-icon-sm);
+  /* ---------- Informationsfarben ---------- */
+  /* Bewusste Ausnahme: hier trägt die Farbe selbst die Information (welche Mülltonne) */
+  --color-tag-yellow: #f5d33f;
+  --color-tag-yellow-on: #262621;
+  --color-tag-green: #3f7f4a;
+  --color-tag-green-on: #ffffff;
+  --color-tag-brown: #7a4b2a;
+  --color-tag-brown-on: #ffffff;
+  --color-tag-blue: #2f6fd0;
+  --color-tag-blue-on: #ffffff;
+  --color-tag-black: #262621;
+  --color-tag-black-on: #ffffff;
+  --color-tag-red: #c8362e;
+  --color-tag-red-on: #ffffff;
+  --color-tag-none: var(--color-surface);
+  --color-tag-none-on: var(--color-text-primary);
+  --color-tag-outline: rgb(var(--shadow-rgb) / 15%); /* helle Punkte auf Weiß erkennbar halten */
 
-  /* ---------- Markierungsfarben (Erinnerungen, z. B. Mülltonnen) ---------- */
-  /* Bewusst Ausnahme vom Schwarz-Weiß: die Farbe trägt hier Information. */
-  --color-tag-yellow-bg: #f5d33f;
-  --color-tag-yellow-fg: var(--gray-900);
-  --color-tag-green-bg: #3f8f4a;
-  --color-tag-green-fg: var(--white);
-  --color-tag-brown-bg: #7a4b2a;
-  --color-tag-brown-fg: var(--white);
-  --color-tag-blue-bg: #2f6fd0;
-  --color-tag-blue-fg: var(--white);
-  --color-tag-black-bg: var(--gray-900);
-  --color-tag-black-fg: var(--white);
-  --color-tag-red-bg: #c8362e;
-  --color-tag-red-fg: var(--white);
-  --color-tag-none-bg: var(--color-secondary);
-  --color-tag-none-fg: var(--color-on-secondary);
+  /* Einkauf: nur als kleiner Kreis hinter dem Artikelsymbol (übliche Supermarkt-Farbcodes) */
+  --color-category-produce: #c9e6b9;
+  --color-category-bakery: #ecd2b6;
+  --color-category-dairy: #d6e6f6;
+  --color-category-meat: #f5c6c2;
+  --color-category-pantry: #f6e3a6;
+  --color-category-spices: #f6d0a8;
+  --color-category-frozen: #cdeaed;
+  --color-category-drinks: #bdd4f2;
+  --color-category-sweets: #f4cfe1;
+  --color-category-household: #ddd2f2;
+  --color-category-drugstore: #e9d1f0;
+  --color-category-other: #e6e3db;
+  --color-category-on: #262621;
+}
 
-  /* ---------- Einkaufskategorien (angelehnt an übliche Supermarkt-Farbcodes) ---------- */
-  --color-category-produce: #b7e1a1; /* Obst & Gemüse: grün */
-  --color-category-bakery: #e8c39e; /* Backwaren: braun */
-  --color-category-dairy: #cfe3f7; /* Milchprodukte: hellblau */
-  --color-category-meat: #f4b3ae; /* Fleisch & Fisch: rot */
-  --color-category-pantry: #f6dc8a; /* Nudeln & Vorrat: gelb */
-  --color-category-spices: #f5c08a; /* Gewürze & Saucen: orange */
-  --color-category-frozen: #bfe8ec; /* Tiefkühl: türkis */
-  --color-category-drinks: #a9c8f0; /* Getränke: blau */
-  --color-category-sweets: #f2bfd9; /* Süßes: rosa */
-  --color-category-household: #d6c8f0; /* Haushalt: lila */
-  --color-category-drugstore: #e6c6ef; /* Drogerie: violett */
-  --color-category-other: var(--gray-200);
-  --color-category-fg: var(--gray-900);
-  --size-shopping-tile: 104px;
+/* Sehr schmale Displays (320px): weniger Rand, damit „Einstellungen“ ganz zu lesen ist */
+@media (width < 360px) {
+  :root {
+    --page-padding-inline: var(--space-4);
+    --list-item-padding-inline: var(--space-3);
+    --navigation-padding-inline: var(--space-3);
+    --size-ai-button: 48px;
+  }
 }

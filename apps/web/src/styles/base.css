@@ -1,0 +1,390 @@
+/* Grundlagen: Reset, Seite, Abschnitte, Karten, Rückmeldungen, Symbole */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: light;
+  font-family: var(--font-family);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-primary);
+  background: var(--color-background);
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Kein eigenes Neuladen bzw. Federn des Browsers oben: das übernimmt die App */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--line-height-tight);
+}
+
+h1 {
+  font-size: var(--font-size-2xl);
+}
+
+h2,
+h3 {
+  font-size: var(--font-size-lg);
+}
+
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+a {
+  color: inherit;
+}
+
+svg {
+  flex-shrink: 0;
+}
+
+/* Bedienelemente ohne Browser-Aussehen: jedes bekommt es von seiner Komponente */
+button,
+input,
+select,
+textarea {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+button,
+summary {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-width);
+}
+
+/* Nur per Programm fokussiert (Sheet, Seite im Dialog): kein Rahmen */
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* Kein Kontakt- bzw. Ausfüllen-Knopf von Safari in Eingabefeldern (siehe lib/noAutofill.ts) */
+input[autocomplete='off']::-webkit-contacts-auto-fill-button,
+input[autocomplete='off']::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  display: none !important;
+  pointer-events: none;
+}
+
+.muted {
+  color: var(--color-text-secondary);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Symbolgrößen (Phosphor Icons) ---------- */
+.icon-xs {
+  width: var(--size-icon-xs);
+  height: var(--size-icon-xs);
+}
+
+.icon-sm {
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
+.icon-md {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+/* ---------- Seite ---------- */
+.app {
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) var(--size-navigation)
+    env(safe-area-inset-left);
+  /* Kein seitliches Verrutschen der Seite */
+  overflow-x: clip;
+}
+
+.page {
+  width: 100%;
+  max-width: var(--size-content-max);
+  margin: 0 auto;
+  padding: var(--page-padding-top) var(--page-padding-inline) var(--page-padding-bottom);
+}
+
+/* minmax(0, …): ein zu breites Element (lange Überschrift, Termintext) darf die Seite nicht
+   über den Bildschirmrand hinaus verbreitern */
+.page,
+.page-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+  align-content: start;
+}
+
+/* Platz unter dem Inhalt, damit die feste Eingabe nichts verdeckt */
+.has-composer {
+  padding-bottom: calc(var(--size-input-bar) + var(--page-padding-bottom));
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.page-header-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-header p {
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Abschnitt (components/Section) ---------- */
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--heading-gap);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.section-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Karte: weiße Fläche für alles, was keine Zeilen hat ---------- */
+.card {
+  padding: var(--card-padding);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+/* ---------- Leerer Zustand ---------- */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-10) var(--card-padding);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  text-align: center;
+}
+
+.empty-state svg {
+  width: var(--size-icon-lg);
+  height: var(--size-icon-lg);
+  margin-bottom: var(--space-2);
+  color: var(--color-primary-text);
+}
+
+.empty-state p {
+  max-width: 32ch;
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Rückmeldung (components/Notice) ---------- */
+.notice {
+  --tone: var(--color-info);
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--tone) 9%, var(--color-surface));
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.notice[data-tone='success'] {
+  --tone: var(--color-success);
+}
+
+.notice[data-tone='warning'] {
+  --tone: var(--color-warning);
+}
+
+.notice[data-tone='error'] {
+  --tone: var(--color-error);
+}
+
+.notice svg {
+  color: var(--tone);
+}
+
+/* ---------- Ohne App-Rahmen: Laden, Fehler, Anmeldung ---------- */
+.center {
+  display: grid;
+  place-content: center;
+  gap: var(--group-gap);
+  min-height: 100dvh;
+  padding: var(--page-padding-inline);
+  text-align: center;
+}
+
+.auth-page {
+  display: grid;
+  align-content: center;
+  min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + var(--space-8)) var(--page-padding-inline)
+    calc(env(safe-area-inset-bottom) + var(--space-8));
+}
+
+.auth-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+  width: 100%;
+  max-width: var(--size-form-max);
+  margin: 0 auto;
+}
+
+.auth-card header {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.wordmark {
+  color: var(--color-primary-text);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-heading);
+}
+
+/* ---------- Farben, die Information tragen ---------- */
+[data-color='yellow'] {
+  --tag: var(--color-tag-yellow);
+  --tag-on: var(--color-tag-yellow-on);
+}
+[data-color='green'] {
+  --tag: var(--color-tag-green);
+  --tag-on: var(--color-tag-green-on);
+}
+[data-color='brown'] {
+  --tag: var(--color-tag-brown);
+  --tag-on: var(--color-tag-brown-on);
+}
+[data-color='blue'] {
+  --tag: var(--color-tag-blue);
+  --tag-on: var(--color-tag-blue-on);
+}
+[data-color='black'] {
+  --tag: var(--color-tag-black);
+  --tag-on: var(--color-tag-black-on);
+}
+[data-color='red'] {
+  --tag: var(--color-tag-red);
+  --tag-on: var(--color-tag-red-on);
+}
+[data-color='none'] {
+  --tag: var(--color-tag-none);
+  --tag-on: var(--color-tag-none-on);
+}
+
+[data-category='produce'] {
+  --tag: var(--color-category-produce);
+}
+[data-category='bakery'] {
+  --tag: var(--color-category-bakery);
+}
+[data-category='dairy'] {
+  --tag: var(--color-category-dairy);
+}
+[data-category='meat'] {
+  --tag: var(--color-category-meat);
+}
+[data-category='pantry'] {
+  --tag: var(--color-category-pantry);
+}
+[data-category='spices'] {
+  --tag: var(--color-category-spices);
+}
+[data-category='frozen'] {
+  --tag: var(--color-category-frozen);
+}
+[data-category='drinks'] {
+  --tag: var(--color-category-drinks);
+}
+[data-category='sweets'] {
+  --tag: var(--color-category-sweets);
+}
+[data-category='household'] {
+  --tag: var(--color-category-household);
+}
+[data-category='drugstore'] {
+  --tag: var(--color-category-drugstore);
+}
+[data-category='other'] {
+  --tag: var(--color-category-other);
+}
+
+/* ---------- Bewegung auf Wunsch reduzieren ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}

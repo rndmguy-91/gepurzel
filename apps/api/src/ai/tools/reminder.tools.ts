@@ -2,17 +2,27 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { reminderTitle, type ReminderCreate, type ReminderDto } from '@gepurzel/shared';
 import { RemindersService } from '../../reminders/reminders.service';
-import { dayParam, idParam, minuteOf, timeOf, timeParam } from './tool-helpers';
-import { defineTool, ToolError, type ToolSet } from './tool.types';
+import {
+  dayParam,
+  idParam,
+  minuteOf,
+  namesOf,
+  peopleParam,
+  resolvePeople,
+  timeOf,
+  timeParam,
+} from './tool-helpers';
+import { defineTool, ToolError, type ToolContext, type ToolSet } from './tool.types';
 
 const MAX_RESULTS = 50;
 
-function reminderView(r: ReminderDto) {
+function reminderView(r: ReminderDto, ctx: ToolContext) {
   return {
     id: r.id,
     text: reminderTitle(r),
     date: r.fireDate,
     time: r.fireMinute != null ? timeOf(r.fireMinute) : null,
+    people: r.anchor.type === 'none' ? namesOf(r.personIds, ctx) : null,
     about: r.anchor.type === 'none' ? null : { type: r.anchor.type, title: r.anchor.title },
   };
 }
@@ -37,7 +47,7 @@ export class ReminderTools implements ToolSet {
           return {
             data: {
               count: all.length,
-              reminders: all.slice(0, MAX_RESULTS).map(reminderView),
+              reminders: all.slice(0, MAX_RESULTS).map((r) => reminderView(r, ctx)),
               truncated: all.length > MAX_RESULTS,
             },
           };
@@ -57,6 +67,9 @@ export class ReminderTools implements ToolSet {
             .describe('Erinnerungstext, z. B. "Biotonne rausstellen"; bei Aufgabe/Termin optional'),
           date: dayParam.nullable().describe('Fester Tag der Erinnerung'),
           time: timeParam.nullable().describe('Uhrzeit; null = ganzer Tag'),
+          people: peopleParam
+            .nullable()
+            .describe('Für wen (nur eigenständige Erinnerungen); null = alle im Haushalt'),
           task_id: idParam('der Aufgabe').nullable(),
           event_id: idParam('des Termins').nullable(),
           days_before: z.number().int().min(0).max(365).nullable(),
@@ -86,13 +99,23 @@ export class ReminderTools implements ToolSet {
           const saved = await this.reminders.create(
             ctx.householdId,
             ctx.userId,
-            { ...input, text: p.text, todoId: p.task_id, eventId: p.event_id },
+            {
+              ...input,
+              text: p.text,
+              todoId: p.task_id,
+              eventId: p.event_id,
+              personIds:
+                p.task_id || p.event_id
+                  ? []
+                  : (resolvePeople(p.people, ctx)?.map((m) => m.id) ?? []),
+            },
             'AI',
           );
-          const view = reminderView(saved);
+          const view = reminderView(saved, ctx);
           return {
             data: { created: view },
             label: `Erinnerung „${view.text}“ am ${view.date.split('-').reverse().join('.')}`,
+            references: [{ type: 'reminder', id: saved.id, action: 'created', title: view.text }],
           };
         },
       }),

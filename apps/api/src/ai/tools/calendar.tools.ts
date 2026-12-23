@@ -1,12 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { zonedDateTime, zonedDay, zonedMinute, type CalendarEventDto } from '@gepurzel/shared';
+import {
+  zonedDateTime,
+  zonedDay,
+  zonedMinute,
+  type AiReference,
+  type CalendarEventDto,
+} from '@gepurzel/shared';
 import { EventsService } from '../../calendar/events.service';
 import { TodosService } from '../../todos/todos.service';
 import { taskView } from './task.tools';
 import {
   addDays,
   dayParam,
+  idParam,
   minuteOf,
   namesOf,
   peopleParam,
@@ -18,6 +25,13 @@ import { defineTool, ToolError, type ToolContext, type ToolSet } from './tool.ty
 
 /** Längster Zeitraum, den das Modell auf einmal abfragen kann */
 const MAX_RANGE_DAYS = 31;
+
+const eventReference = (event: CalendarEventDto, action: AiReference['action']): AiReference => ({
+  type: 'event',
+  id: event.id,
+  action,
+  title: event.title,
+});
 
 function eventView(event: CalendarEventDto, ctx: ToolContext) {
   const start = new Date(event.startsAt);
@@ -124,6 +138,68 @@ export class CalendarTools implements ToolSet {
           return {
             data: { created: eventView(event, ctx) },
             label: `Termin „${event.title}“ angelegt`,
+            references: [eventReference(event, 'created')],
+          };
+        },
+      }),
+
+      defineTool({
+        name: 'update_event',
+        description:
+          'Einen bestehenden Kalendertermin verschieben oder Zeit und Ort ändern. Die ID kommt aus list_calendar. Was null ist, bleibt; ohne end_time bleibt die Dauer. Für Aufgaben stattdessen schedule_task.',
+        parameters: z.strictObject({
+          event_id: idParam('des Termins'),
+          date: dayParam.nullable().describe('Neuer Tag (YYYY-MM-DD) oder null'),
+          start_time: timeParam.nullable().describe('Neuer Beginn HH:MM oder null'),
+          end_time: timeParam.nullable().describe('Neues Ende HH:MM am selben Tag oder null'),
+          location: z.string().max(300).nullable().describe('Neuer Ort oder null'),
+        }),
+        kind: 'write',
+        affects: ['events', 'reminders'],
+        execute: async (p, ctx) => {
+          const [before] = await this.events.byIds(ctx.householdId, [p.event_id]);
+          if (!before) throw new ToolError('Termin nicht gefunden. Erst mit list_calendar suchen.');
+          if (!p.date && !p.start_time && !p.end_time && p.location === null) {
+            throw new ToolError('Es wurde keine Änderung angegeben.');
+          }
+          const oldStart = new Date(before.startsAt);
+          const oldEnd = new Date(before.endsAt);
+          const oldDay = zonedDay(oldStart, ctx.timeZone);
+          const day = p.date ?? oldDay;
+          let startsAt: Date;
+          let endsAt: Date;
+          let allDay = before.allDay;
+          if (before.allDay && !p.start_time) {
+            if (p.end_time) throw new ToolError('Ein Ende braucht auch einen Beginn.');
+            // Ganztägig: gleich viele Tage ab dem neuen Tag
+            const days = Math.round((oldEnd.getTime() - oldStart.getTime()) / 86_400_000);
+            startsAt = zonedDateTime(day, 0, ctx.timeZone);
+            endsAt = zonedDateTime(addDays(day, days), 0, ctx.timeZone);
+          } else {
+            const start = p.start_time
+              ? minuteOf(p.start_time)
+              : zonedMinute(oldStart, ctx.timeZone);
+            const length = before.allDay ? 60 * 60_000 : oldEnd.getTime() - oldStart.getTime();
+            allDay = false;
+            startsAt = zonedDateTime(day, start, ctx.timeZone);
+            endsAt = p.end_time
+              ? zonedDateTime(day, minuteOf(p.end_time), ctx.timeZone)
+              : new Date(startsAt.getTime() + length);
+            if (endsAt <= startsAt) throw new ToolError('Das Ende liegt vor dem Beginn.');
+          }
+          const event = await this.events.update(ctx.householdId, ctx.userId, before.id, {
+            title: before.title,
+            notes: before.notes,
+            participantIds: before.participantIds,
+            location: p.location ?? before.location,
+            startsAt: startsAt.toISOString(),
+            endsAt: endsAt.toISOString(),
+            allDay,
+          });
+          return {
+            data: { updated: eventView(event, ctx) },
+            label: `Termin „${event.title}“ geändert`,
+            references: [eventReference(event, 'updated')],
           };
         },
       }),

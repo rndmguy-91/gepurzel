@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarCheckIcon, PlusIcon } from '@phosphor-icons/react';
+import { CalendarCheckIcon } from '@phosphor-icons/react';
 import { Navigate, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router';
+import { AddButton } from '../components/AddButton';
 import type { ChipNode } from '../components/ChipNav';
 import { PageToolbar } from '../components/PageToolbar';
 import { useProjects } from '../data/hooks';
@@ -40,7 +41,7 @@ export function useCreateDefaults(get: () => TodoDefaults | undefined) {
 
 /**
  * Tab „Planung“: Kalender, Aufgaben und Projekte. Oben die Chip-Reihe wie bei Haushalt,
- * aber flach (alle drei bleiben sichtbar, der aktive ist schwarz), rechts ein einziges Plus
+ * aber flach (alle drei bleiben sichtbar, der aktive ist hervorgehoben), rechts ein einziges Plus
  * für alles. Ob daraus eine Aufgabe oder ein Termin wird, ergibt sich im Dialog.
  */
 export function PlanningPage() {
@@ -82,14 +83,7 @@ export function PlanningPage() {
       flat
       onNavigate={(next) => void navigate(['/planung', ...next].join('/'))}
       action={
-        <button
-          type="button"
-          className="fab"
-          aria-label="Neuer Eintrag"
-          onClick={() => openCreate(defaultsRef.current?.())}
-        >
-          <PlusIcon className="icon-md" weight="bold" aria-hidden />
-        </button>
+        <AddButton label="Neuer Eintrag" onClick={() => openCreate(defaultsRef.current?.())} />
       }
     />
   );

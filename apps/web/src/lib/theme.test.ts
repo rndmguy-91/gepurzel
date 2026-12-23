@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENT_PRESETS, contrast, deriveTheme } from './theme';
+import tokens from '../styles/tokens.css?raw';
+import { ACCENT_PRESETS, ACCENT_TOKENS, contrast, DEFAULT_ACCENT, deriveTheme } from './theme';
 
 const rgb = (hex: string): [number, number, number] => {
   const n = parseInt(hex.slice(1), 16);
@@ -11,9 +12,15 @@ describe('deriveTheme', () => {
     expect(deriveTheme('#2f6fd0').primary).toBe('#2f6fd0');
   });
 
-  it('leitet einen hellen Pastellton ab', () => {
-    const soft = rgb(deriveTheme('#2f6fd0').soft);
-    expect(Math.min(...soft)).toBeGreaterThan(200);
+  it('entspricht für die Standardfarbe den Werten in tokens.css', () => {
+    const theme = deriveTheme(DEFAULT_ACCENT);
+    for (const [key, token] of Object.entries(ACCENT_TOKENS)) {
+      expect(tokens).toContain(`${token}: ${theme[key as keyof typeof theme]};`);
+    }
+  });
+
+  it('leitet eine helle, zurückhaltende Fläche ab', () => {
+    expect(Math.min(...rgb(deriveTheme('#2f6fd0').subtle))).toBeGreaterThan(200);
   });
 
   it('wählt weiße Schrift auf dunklen und dunkle auf hellen Farben', () => {
@@ -21,11 +28,20 @@ describe('deriveTheme', () => {
     expect(deriveTheme('#f5d33f').onPrimary).toBe('#111111');
   });
 
-  it('hält Schrift in Primärfarbe auf Pastell immer lesbar, auch bei Gelb', () => {
-    for (const hex of ['#f5d33f', '#e07020', '#00ff00', ...ACCENT_PRESETS.map((p) => p.hex)]) {
+  it('hält Schrift auf jedem Untergrund lesbar, auch bei ungewöhnlichen Farben', () => {
+    const colors = ['#ffffff', '#000000', '#f5d33f', '#00ff00', '#ff00ff', '#8fb8de'];
+    for (const hex of [...colors, ...ACCENT_PRESETS.map((p) => p.hex)]) {
       const t = deriveTheme(hex);
-      expect(contrast(rgb(t.ink), rgb(t.soft))).toBeGreaterThanOrEqual(4.5);
+      for (const ground of ['#ffffff', '#edece8', t.subtle]) {
+        expect(contrast(rgb(t.text), rgb(ground))).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast(rgb(t.onPrimary), rgb(t.primary))).toBeGreaterThanOrEqual(4);
+      expect(contrast(rgb(t.secondary), rgb(t.secondaryBackground))).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('lässt fast weiße Farben auf Weiß noch erkennen', () => {
+    expect(contrast(rgb(deriveTheme('#ffffff').primary), [255, 255, 255])).toBeGreaterThan(1.4);
   });
 
   it('macht den gedrückten Zustand dunkler', () => {

@@ -1,15 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import {
-  projectColors,
-  projectInputSchema,
-  type ProjectColor,
-  type ProjectDto,
-} from '@gepurzel/shared';
-import { Avatar } from '../components/Avatar';
+import { ArrowCounterClockwiseIcon, CheckIcon, XIcon } from '@phosphor-icons/react';
+import { projectInputSchema, type ProjectColor, type ProjectDto } from '@gepurzel/shared';
+import { ColorSwatches } from '../components/ColorSwatches';
+import { DateInput } from '../components/DateInput';
 import { FormError } from '../components/FormError';
-import { Sheet } from '../components/Sheet';
+import { ActionRow, FormGroup, FormRow, ListGroup } from '../components/List';
+import { PeopleOptions } from '../components/PeopleOptions';
+import { EntryHeader, Sheet } from '../components/Sheet';
+import { NoteInput, TitleInput } from '../components/TitleInput';
 import { useDeleteProject, useMembers, useSaveProject } from '../data/hooks';
-import { plainLabel } from '../lib/noAutofill';
 
 const COLOR_LABELS: Record<ProjectColor, string> = {
   black: 'Schwarz',
@@ -35,7 +34,7 @@ export function ProjectSheet({
   onDeleted?: () => void;
 }) {
   return (
-    <Sheet title={project ? 'Projekt' : 'Neues Projekt'} open={open} onClose={onClose}>
+    <Sheet title={project ? 'Projekt' : 'Neues Projekt'} open={open} onClose={onClose} ownHeader>
       {open && (
         <ProjectForm
           key={project?.id ?? 'neu'}
@@ -71,9 +70,6 @@ function ProjectForm({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [validationError, setValidationError] = useState<Error | null>(null);
 
-  const toggleMember = (id: string) =>
-    setMemberIds((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]));
-
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     const parsed = projectInputSchema.safeParse({
@@ -100,121 +96,94 @@ function ProjectForm({
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate autoComplete="off" className="todo-form">
-      <label className="field">
-        <span>{plainLabel('Name')}</span>
-        <input
-          autoComplete="off"
+    <form onSubmit={onSubmit} noValidate autoComplete="off">
+      <EntryHeader
+        title={project ? 'Projekt' : 'Neues Projekt'}
+        saveLabel={project ? 'Speichern' : 'Projekt anlegen'}
+        disabled={save.isPending}
+        onClose={onDone}
+      />
+      <ListGroup even>
+        <TitleInput
+          label="Name"
+          placeholder="Name des Projekts"
           value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="z. B. Garten gestalten"
-          data-autofocus={!project || undefined}
+          onChange={setName}
+          autoFocus={!project}
           maxLength={120}
-          required
         />
-      </label>
-
-      <label className="field">
-        <span>{plainLabel('Beschreibung')}</span>
-        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
-      </label>
-
-      <div className="field">
-        <span>Wer ist dabei?</span>
-        <div className="chips" role="group" aria-label="Beteiligte Personen">
-          <button
-            type="button"
-            className={memberIds.length === 0 ? 'chip selected' : 'chip'}
-            aria-pressed={memberIds.length === 0}
-            onClick={() => setMemberIds([])}
-          >
-            Alle
-          </button>
-          {members.data?.map((m) => (
+        <NoteInput
+          label="Beschreibung"
+          placeholder="Beschreibung hinzufügen"
+          value={description}
+          onChange={setDescription}
+        />
+        <FormRow label="Ziel bis">
+          <DateInput label="Ziel bis" value={targetDate} onChange={setTargetDate} />
+          {targetDate && (
             <button
-              key={m.id}
               type="button"
-              className={memberIds.includes(m.id) ? 'chip selected' : 'chip'}
-              aria-pressed={memberIds.includes(m.id)}
-              onClick={() => toggleMember(m.id)}
+              className="icon-button compact"
+              aria-label="Zieldatum entfernen"
+              onClick={() => setTargetDate('')}
             >
-              <Avatar name={m.displayName} emoji={m.emoji} size="xs" />
-              {m.displayName}
+              <XIcon className="icon-sm" aria-hidden />
             </button>
-          ))}
-        </div>
-      </div>
+          )}
+        </FormRow>
+      </ListGroup>
 
-      <label className="field">
-        <span>Ziel bis</span>
-        <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
-      </label>
+      <FormGroup label="Wer ist dabei?">
+        <PeopleOptions
+          label="Wer ist dabei?"
+          members={members.data}
+          value={memberIds}
+          onChange={setMemberIds}
+        />
+      </FormGroup>
 
-      <div className="field">
-        <span>Farbe</span>
-        <div className="swatches" role="radiogroup" aria-label="Farbe">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={color === null}
-            aria-label="Keine Farbe"
-            className="swatch"
-            data-color="none"
-            onClick={() => setColor(null)}
-          />
-          {projectColors.map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={color === c}
-              aria-label={COLOR_LABELS[c]}
-              title={COLOR_LABELS[c]}
-              className="swatch"
-              data-color={c}
-              onClick={() => setColor(c)}
-            />
-          ))}
+      <FormGroup label="Farbe">
+        <div className="card">
+          <ColorSwatches value={color} onChange={setColor} labels={COLOR_LABELS} />
         </div>
-      </div>
+      </FormGroup>
 
       <FormError error={validationError ?? save.error ?? remove.error} />
-      <button className="button block" type="submit" disabled={save.isPending}>
-        {project ? 'Speichern' : 'Projekt anlegen'}
-      </button>
       {project && (
         <>
-          <button
-            className="button secondary block"
-            type="button"
-            disabled={save.isPending}
-            onClick={() =>
-              save.mutate(
-                { id: project.id, input: { archived: !project.archived } },
-                { onSuccess: onDone },
-              )
-            }
-          >
-            {project.archived ? 'Wieder aufnehmen' : 'Als abgeschlossen markieren'}
-          </button>
+          <ListGroup>
+            <ActionRow
+              icon={project.archived ? ArrowCounterClockwiseIcon : CheckIcon}
+              disabled={save.isPending}
+              onClick={() =>
+                save.mutate(
+                  { id: project.id, input: { archived: !project.archived } },
+                  { onSuccess: onDone },
+                )
+              }
+            >
+              {project.archived ? 'Wieder aufnehmen' : 'Als abgeschlossen markieren'}
+            </ActionRow>
+          </ListGroup>
           {/* Löschen nimmt nur das Projekt weg; seine Aufgaben bleiben ohne Projekt erhalten */}
-          <button
-            className={confirmDelete ? 'button danger block' : 'button secondary block'}
-            type="button"
-            disabled={remove.isPending}
-            onClick={() =>
-              confirmDelete
-                ? remove.mutate(project.id, {
-                    onSuccess: () => {
-                      onDeleted?.();
-                      onDone();
-                    },
-                  })
-                : setConfirmDelete(true)
-            }
-          >
-            {confirmDelete ? 'Wirklich löschen? Aufgaben bleiben erhalten' : 'Projekt löschen'}
-          </button>
+          <ListGroup>
+            <ActionRow
+              centered
+              disabled={remove.isPending}
+              onClick={() =>
+                confirmDelete
+                  ? remove.mutate(project.id, {
+                      onSuccess: () => {
+                        onDeleted?.();
+                        onDone();
+                      },
+                    })
+                  : setConfirmDelete(true)
+              }
+            >
+              {confirmDelete ? 'Wirklich löschen? Aufgaben bleiben erhalten' : 'Löschen'}
+            </ActionRow>
+          </ListGroup>
         </>
       )}
     </form>

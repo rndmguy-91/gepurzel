@@ -2,8 +2,11 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   AiChatInput,
   AiChatReply,
+  AiReference,
+  AiResolvedReference,
   CalendarEventDto,
-  CalendarEventInput,
+  EventEntryDto,
+  EventEntryInput,
   GoogleStatus,
   IcsImportInput,
   IcsImportResult,
@@ -54,24 +57,38 @@ export function useEvents(from: Date, to: Date) {
   });
 }
 
-export function useSaveEvent() {
+/**
+ * Alle Termine eines Eintrags mit Erinnerungen, zum Bearbeiten. Nicht zwischengespeichert: der
+ * Dialog übernimmt die Werte beim Öffnen und soll nie mit alten Daten starten.
+ */
+export const useEventEntry = (eventId: string | undefined) =>
+  useQuery({
+    queryKey: ['events', 'entry', eventId],
+    queryFn: () => api<EventEntryDto>(`/events/${eventId ?? ''}/entry`),
+    enabled: Boolean(eventId),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
+/** Eintrag mit einem oder mehreren Terminen (ohne Aufgabe) vollständig speichern */
+export function useSaveEventEntry() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id?: string; input: CalendarEventInput }) =>
-      id
-        ? api<CalendarEventDto>(`/events/${id}`, { method: 'PUT', body: input })
-        : api<CalendarEventDto>('/events', { method: 'POST', body: input }),
+    mutationFn: (input: EventEntryInput) =>
+      api<CalendarEventDto[]>('/events/entry', { method: 'PUT', body: input }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reminders'] });
+      void queryClient.invalidateQueries({ queryKey: ['todos', 'event'] });
       return queryClient.invalidateQueries({ queryKey: ['events'] });
     },
   });
 }
 
+/** Löscht den ganzen Eintrag, zu dem der Termin gehört */
 export function useDeleteEvent() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<void>(`/events/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: string) => api<void>(`/events/${id}/entry`, { method: 'DELETE' }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reminders'] });
       return queryClient.invalidateQueries({ queryKey: ['events'] });
@@ -470,3 +487,24 @@ export function useAiChat() {
     },
   });
 }
+
+/**
+ * Aktueller Stand der Objekte unter einer Antwort. Startet mit dem Stand aus der Antwort und
+ * frischt sich auf, sobald `['ai-references']` verworfen wird (Rückkehr in den Chat).
+ */
+export const useAiReferences = (
+  references: AiReference[],
+  initial: AiResolvedReference[],
+  receivedAt: number,
+) =>
+  useQuery({
+    queryKey: ['ai-references', references.map((r) => `${r.type}:${r.id}`), receivedAt],
+    queryFn: () =>
+      api<AiResolvedReference[]>('/ai/references', {
+        method: 'POST',
+        body: { references: references.map(({ type, id }) => ({ type, id })) },
+      }),
+    initialData: initial,
+    initialDataUpdatedAt: receivedAt,
+    staleTime: 60_000,
+  });

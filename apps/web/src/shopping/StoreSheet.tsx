@@ -16,16 +16,22 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { CaretDownIcon, CaretUpIcon, DotsSixVerticalIcon } from '@phosphor-icons/react';
+import {
+  ArrowCounterClockwiseIcon,
+  CaretDownIcon,
+  CaretUpIcon,
+  DotsSixVerticalIcon,
+} from '@phosphor-icons/react';
 import {
   shoppingCategories,
   standardCategoryOrder,
   type ShoppingCategory,
   type ShoppingStoreDto,
 } from '@gepurzel/shared';
-import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
-import { Sheet } from '../components/Sheet';
+import { ActionRow, FormGroup, ListGroup, ListRow } from '../components/List';
+import { EntryHeader, Sheet } from '../components/Sheet';
+import { TitleInput } from '../components/TitleInput';
 import { useDeleteStore, useSaveStore } from '../data/hooks';
 import { selectStore } from './selectedStore';
 
@@ -54,42 +60,52 @@ function CategoryRow({
   return (
     <li
       ref={setNodeRef}
-      className={isDragging ? 'order-row dragging' : 'order-row'}
+      className={isDragging ? 'dragging' : undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        className="order-handle"
-        aria-label={`${label} verschieben`}
-        {...attributes}
-        {...listeners}
-      >
-        <DotsSixVerticalIcon className="icon-md" weight="bold" aria-hidden />
-      </button>
-      <span className="order-position" aria-hidden>
-        {index + 1}
-      </span>
-      <span className="shop-swatch" data-category={category} aria-hidden />
-      <span className="order-label">{label}</span>
-      <button
-        type="button"
-        className="icon-plain"
-        aria-label={`${label} nach oben`}
-        disabled={index === 0}
-        onClick={() => move(index, index - 1)}
-      >
-        <CaretUpIcon className="icon-sm" aria-hidden />
-      </button>
-      <button
-        type="button"
-        className="icon-plain"
-        aria-label={`${label} nach unten`}
-        disabled={index === count - 1}
-        onClick={() => move(index, index + 1)}
-      >
-        <CaretDownIcon className="icon-sm" aria-hidden />
-      </button>
+      <ListRow
+        leading={
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            className="row-handle"
+            aria-label={`${label} verschieben`}
+            {...attributes}
+            {...listeners}
+          >
+            <DotsSixVerticalIcon className="icon-md" weight="bold" aria-hidden />
+          </button>
+        }
+        leadingSize="check"
+        label={
+          <>
+            <span className="color-dot" data-category={category} aria-hidden />
+            {label}
+          </>
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className="icon-button compact"
+              aria-label={`${label} nach oben`}
+              disabled={index === 0}
+              onClick={() => move(index, index - 1)}
+            >
+              <CaretUpIcon className="icon-sm" aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="icon-button compact"
+              aria-label={`${label} nach unten`}
+              disabled={index === count - 1}
+              onClick={() => move(index, index + 1)}
+            >
+              <CaretDownIcon className="icon-sm" aria-hidden />
+            </button>
+          </>
+        }
+      />
     </li>
   );
 }
@@ -136,61 +152,65 @@ function StoreForm({
   }
 
   return (
-    <form className="sheet-form" autoComplete="off" onSubmit={onSubmit}>
-      <Field
-        label="Name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="z. B. REWE Andernach"
-        required
-        maxLength={60}
-        data-autofocus={store ? undefined : true}
+    <form autoComplete="off" onSubmit={onSubmit}>
+      <EntryHeader
+        title={store ? 'Markt bearbeiten' : 'Neuer Markt'}
+        saveLabel={store ? 'Speichern' : 'Markt anlegen'}
+        disabled={save.isPending}
+        onClose={onDone}
       />
-      <div className="order-section">
-        <p className="order-hint">
-          Reihenfolge, in der ihr durch den Markt geht. Am Griff ziehen oder mit den Pfeilen
-          tauschen.
+      <ListGroup>
+        <TitleInput
+          label="Name"
+          placeholder="z. B. REWE Andernach"
+          value={name}
+          onChange={setName}
+          autoFocus={!store}
+          maxLength={60}
+        />
+      </ListGroup>
+      <div>
+        <FormGroup label="Reihenfolge">
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={order} strategy={verticalListSortingStrategy}>
+              <ListGroup as="ol">
+                {order.map((category, index) => (
+                  <CategoryRow
+                    key={category}
+                    category={category}
+                    index={index}
+                    count={order.length}
+                    move={move}
+                  />
+                ))}
+              </ListGroup>
+            </SortableContext>
+          </DndContext>
+        </FormGroup>
+        <p className="form-hint">
+          So geht ihr durch den Markt. Am Griff ziehen oder mit den Pfeilen tauschen.
         </p>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={order} strategy={verticalListSortingStrategy}>
-            <ol className="order-list">
-              {order.map((category, index) => (
-                <CategoryRow
-                  key={category}
-                  category={category}
-                  index={index}
-                  count={order.length}
-                  move={move}
-                />
-              ))}
-            </ol>
-          </SortableContext>
-        </DndContext>
-        <button
-          type="button"
-          className="button-link"
-          onClick={() => setOrder(standardCategoryOrder)}
-        >
-          Auf Standardreihenfolge zurücksetzen
-        </button>
       </div>
+      <ListGroup>
+        <ActionRow icon={ArrowCounterClockwiseIcon} onClick={() => setOrder(standardCategoryOrder)}>
+          Standardreihenfolge
+        </ActionRow>
+      </ListGroup>
       <FormError error={save.error ?? remove.error} />
-      <button type="submit" className="button block" disabled={save.isPending}>
-        {store ? 'Speichern' : 'Markt anlegen'}
-      </button>
       {store && canDelete && (
-        <button
-          type="button"
-          className="button secondary block"
-          disabled={remove.isPending}
-          onClick={() => {
-            if (window.confirm(`„${store.name}“ löschen?`)) {
-              remove.mutate(store.id, { onSuccess: onDone });
-            }
-          }}
-        >
-          Markt löschen
-        </button>
+        <ListGroup>
+          <ActionRow
+            centered
+            disabled={remove.isPending}
+            onClick={() => {
+              if (window.confirm(`„${store.name}“ löschen?`)) {
+                remove.mutate(store.id, { onSuccess: onDone });
+              }
+            }}
+          >
+            Markt löschen
+          </ActionRow>
+        </ListGroup>
       )}
     </form>
   );
@@ -210,7 +230,12 @@ export function StoreSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet title={store ? 'Markt bearbeiten' : 'Neuer Markt'} open={open} onClose={onClose}>
+    <Sheet
+      title={store ? 'Markt bearbeiten' : 'Neuer Markt'}
+      open={open}
+      onClose={onClose}
+      ownHeader
+    >
       {/* key: beim Wechsel des Markts frisch mit dessen Werten starten */}
       <StoreForm key={store?.id ?? 'neu'} store={store} canDelete={canDelete} onDone={onClose} />
     </Sheet>

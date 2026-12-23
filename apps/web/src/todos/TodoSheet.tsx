@@ -1,46 +1,58 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircleIcon, GoogleLogoIcon } from '@phosphor-icons/react';
 import {
-  calendarEventInputSchema,
-  localDateTime,
+  ArrowCounterClockwiseIcon,
+  BellIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  FolderIcon,
+  GoogleLogoIcon,
+  UsersIcon,
+} from '@phosphor-icons/react';
+import {
+  eventEntrySchema,
   localIsoDate,
-  MINUTES_PER_DAY,
   reminderCreateSchema,
-  type CalendarEventDto,
   todoInputSchema,
-  type Member,
+  type CalendarEventDto,
   type ReminderDto,
   type ReminderInput,
   type TaskSchedule,
   type TodoDto,
 } from '@gepurzel/shared';
-import { ReminderBox } from '../components/ReminderBox';
+import { useMe } from '../auth';
+import { EventTasks } from '../calendar/EventTasks';
+import { AvatarStack } from '../components/Avatar';
+import { ActionRow, FormGroup, ListGroup, ListRow, OptionRow, SwitchRow } from '../components/List';
+import { Notice } from '../components/Notice';
+import { FormError } from '../components/FormError';
+import { Collapse, PageStack } from '../components/PageStack';
+import { PeopleOptions } from '../components/PeopleOptions';
 import {
   defaultReminder,
   reminderToInput,
   type ReminderAnchorKind,
 } from '../components/ReminderEditor';
-import { useMe } from '../auth';
-import { Avatar } from '../components/Avatar';
-import { FormError } from '../components/FormError';
-import { Sheet } from '../components/Sheet';
-import { ToggleBox } from '../components/ToggleBox';
+import { ReminderDetail, ReminderList, reminderValue } from '../components/ReminderPages';
+import { EntryHeader, Sheet } from '../components/Sheet';
+import { NoteInput, TitleInput } from '../components/TitleInput';
 import {
   useDeleteEvent,
   useDeleteTodo,
+  useEventEntry,
   useEvents,
   useItemReminders,
   useMembers,
   usePatchTodo,
   useProjects,
-  useSaveEvent,
+  useSaveEventEntry,
   useSaveReminder,
   useSaveTodo,
 } from '../data/hooks';
 import { addDays, formatShortDate, formatTime, startOfDay } from '../lib/dates';
-import { ScheduleBox, slotSummary, type SlotDraft } from './SchedulePicker';
-import { EventTasks } from '../calendar/EventTasks';
-import { plainLabel } from '../lib/noAutofill';
+import { entryKind } from './entryKind';
+import { MULTI_DAY_TASK, SlotDetail, SlotRows } from './SchedulePicker';
+import { suggestedStart } from './schedule';
+import { eventSlot, newSlot, sameSlot, slotRange, type SlotDraft } from './slotTime';
 
 /**
  * Voreinstellungen für einen neuen Eintrag, je nach Ort: Tag oder Zeitraum aus dem Kalender
@@ -59,44 +71,20 @@ export type TodoDefaults = {
 /** Dauer eines reinen Termins, wenn kein Ende angegeben ist */
 const DEFAULT_EVENT_MINUTES = 60;
 
-/** Erinnerung ohne Termin: an einem festen Tag (aus „1 Tag vorher“ wird der Tag selbst) */
-function toFixedDay(r: ReminderInput, day: string): ReminderInput {
-  if (r.kind === 'ABSOLUTE') return r;
-  return { ...r, kind: 'ABSOLUTE', offsetMinutes: null, offsetDays: null, date: day };
-}
-
-/** Ein bestehender Termin als Abschnitt im Kasten „Termin“ (Tag, Beginn, Dauer) */
-function eventSlot(event: CalendarEventDto): SlotDraft {
-  const start = new Date(event.startsAt);
-  const plannedDate = localIsoDate(start);
-  if (event.allDay) return { plannedDate, startMinute: null, durationMinutes: null };
-  const startMinute = start.getHours() * 60 + start.getMinutes();
-  const minutes = Math.round((new Date(event.endsAt).getTime() - start.getTime()) / 60_000);
-  // Im Dialog endet ein Termin spätestens um Mitternacht
-  const durationMinutes = Math.min(minutes, MINUTES_PER_DAY - startMinute);
-  return {
-    plannedDate,
-    startMinute,
-    durationMinutes: durationMinutes > 0 ? durationMinutes : null,
-  };
-}
-
-const sameSlot = (a: SlotDraft, b: SlotDraft) =>
-  a.plannedDate === b.plannedDate &&
-  a.startMinute === b.startMinute &&
-  a.durationMinutes === b.durationMinutes;
+/** Detailansichten des Dialogs; die Hauptansicht ist der leere Stapel */
+type View = 'slot' | 'people' | 'project' | 'reminders' | 'reminder';
 
 /**
- * Gemeinsamer Dialog für neue Einträge und zum Bearbeiten von Aufgaben und Terminen. Drei Kästen mit
- * Schalter, frei kombinierbar:
- * - nur „Aufgabe“: Aufgabe ohne Planung
- * - „Aufgabe“ + „Termin“: eingeplante Aufgabe, zu jedem ihrer Termine im Kalender, mit Häkchen
- * - nur „Termin“: reine Termine im Kalender, ohne Häkchen (z. B. Arzt, Geburtstag). Sichtbar
- *   sind sie im ganzen Haushalt; zugeordnet sind sie der Person, die sie anlegt.
- * - „Erinnerung“: mit Termin bezogen auf ihn („1 Tag vorher“), sonst an einem festen Tag;
- *   allein eine eigenständige Erinnerung (Text = Titel).
- * Ein bestehender Termin (`event`) öffnet sich in derselben Maske: „Termin“ bleibt an,
- * darunter seine Checkliste. „Aufgabe“ einschalten macht ihn zu einer abhakbaren Aufgabe.
+ * Gemeinsamer Dialog zum Anlegen und Bearbeiten. Ein Eintrag besteht aus
+ * - Titel, Notiz und „Für wen?“ für den ganzen Eintrag,
+ * - beliebig vielen Terminen, jeder mit eigener Zeit, eigenem Ort und eigenen Erinnerungen,
+ * - optional einer Aufgabe mit Projekt, die für den ganzen Eintrag gilt,
+ * - ohne Termin auch einer eigenständigen Erinnerung („Nur erinnern“).
+ * Gespeichert wird mit Aufgabe eine einzige Aufgabe mit allen Terminen, sonst ein gemeinsamer
+ * Eintrag aus Terminen (`groupId`) bzw. eigenständige Erinnerungen (Text = Titel).
+ * Einzelheiten öffnen sich als Seiten im selben Sheet (PageStack). Alles bleibt Entwurf, bis
+ * der Haken der Hauptansicht speichert; ✕ verwirft ihn.
+ * Ein bestehender Termin (`event`) wird mit „Als Aufgabe“ zu einer abhakbaren Aufgabe.
  */
 export function TodoSheet({
   open,
@@ -111,24 +99,28 @@ export function TodoSheet({
   defaults?: TodoDefaults;
   onClose: () => void;
 }) {
-  // Beim Bearbeiten erst die Erinnerungen laden, damit der Dialog sie vollständig zeigt
-  const reminders = useItemReminders(
-    todo ? { todoId: open ? todo.id : undefined } : { eventId: open ? event?.id : undefined },
-  );
+  // Beim Bearbeiten erst alles laden, damit der Dialog vollständig startet
+  const reminders = useItemReminders({ todoId: open && todo ? todo.id : undefined });
+  const entry = useEventEntry(open && !todo ? event?.id : undefined);
   const editing = Boolean(todo ?? event);
-  const ready = !editing || reminders.data !== undefined || reminders.isError;
+  const source = todo ? reminders : entry;
+  const ready = !editing || source.data !== undefined;
+  const title = editing ? 'Eintrag bearbeiten' : 'Neuer Eintrag';
   return (
-    <Sheet
-      title={todo ? 'Aufgabe' : event ? 'Termin' : 'Neuer Eintrag'}
-      open={open}
-      onClose={onClose}
-    >
+    <Sheet title={title} open={open} onClose={onClose} ownHeader>
+      {open && !ready && (
+        <div className="sheet-page">
+          <EntryHeader title={title} saveLabel="Speichern" disabled onClose={onClose} />
+          <FormError error={source.error} />
+        </div>
+      )}
       {open && ready && (
         <TodoForm
+          heading={title}
           key={todo?.id ?? event?.id ?? 'neu'}
           todo={todo ?? null}
-          event={todo ? null : (event ?? null)}
-          reminders={reminders.data ?? []}
+          events={todo || !event ? [] : (entry.data?.events ?? [])}
+          reminders={(todo ? reminders.data : entry.data?.reminders) ?? []}
           defaults={defaults}
           onDone={onClose}
         />
@@ -138,14 +130,17 @@ export function TodoSheet({
 }
 
 function TodoForm({
+  heading,
   todo,
-  event,
+  events: ownEvents,
   reminders,
   defaults,
   onDone,
 }: {
+  heading: string;
   todo: TodoDto | null;
-  event: CalendarEventDto | null;
+  /** Bestehender Eintrag ohne Aufgabe: alle seine Termine (leer = keiner) */
+  events: CalendarEventDto[];
   reminders: ReminderDto[];
   defaults?: TodoDefaults;
   onDone: () => void;
@@ -153,121 +148,113 @@ function TodoForm({
   const members = useMembers();
   const me = useMe();
   const save = useSaveTodo();
-  const saveEvent = useSaveEvent();
+  const saveEntry = useSaveEventEntry();
   const saveReminder = useSaveReminder();
   const patch = usePatchTodo();
   const projects = useProjects();
   const remove = useDeleteTodo();
-  const removeEvent = useDeleteEvent();
+  const removeEntry = useDeleteEvent();
   const dayStart = startOfDay(new Date());
   // nur für den Hinweis „Gehört zu …“ (Aufgaben aus der Checkliste eines Termins)
   const events = useEvents(addDays(dayStart, -7), addDays(dayStart, 120));
 
+  const event = ownEvents[0] ?? null;
   const [title, setTitle] = useState(todo?.title ?? event?.title ?? '');
-  const initialEventSlot = event ? eventSlot(event) : null;
+  const [notes, setNotes] = useState(todo?.notes ?? event?.notes ?? '');
+  // Jeder Termin trägt seine Erinnerungen selbst
   const [slots, setSlots] = useState<SlotDraft[]>(() => {
-    if (todo) return todo.slots;
-    if (initialEventSlot) return [initialEventSlot];
+    const own = (match: (r: ReminderDto) => boolean) =>
+      reminders.filter(match).map(reminderToInput);
+    if (todo) {
+      return todo.slots.map((s) => ({ ...s, reminders: own((r) => r.slotId === s.id) }));
+    }
+    if (ownEvents.length) {
+      return ownEvents.map((e) => ({ ...eventSlot(e), reminders: own((r) => r.eventId === e.id) }));
+    }
     const first = defaults?.schedule;
     return first?.plannedDate ? [first as SlotDraft] : [];
   });
-  // Erinnerungen; die zu einem Termin der Aufgabe kennen ihn über die Position in `slots`
-  const [reminderList, setReminderList] = useState<ReminderInput[]>(() => {
+  /** Erinnerungen des Eintrags ohne Termin: fester Tag oder (Altbestand) zur Fälligkeit */
+  const [loose, setLoose] = useState<ReminderInput[]>(() => {
     if (defaults?.kind === 'reminder') return [defaultReminder('none', localIsoDate(new Date()))];
-    return reminders.map((r) => {
-      const index = todo?.slots.findIndex((s) => s.id === r.slotId) ?? -1;
-      return { ...reminderToInput(r), slotIndex: index >= 0 ? index : null };
-    });
+    return todo ? reminders.filter((r) => r.slotId === null).map(reminderToInput) : [];
   });
-  // Eine bestehende Aufgabe bleibt eine Aufgabe; neu: im Kalender bzw. bei den Erinnerungen
-  // zuerst nur „Termin“ bzw. „Erinnerung“
+  // Eine bestehende Aufgabe bleibt eine Aufgabe; neu im Kalender zuerst nur ein Termin
   const [isTask, setIsTask] = useState(
     todo !== null ||
       (event === null && defaults?.kind !== 'event' && defaults?.kind !== 'reminder'),
   );
-  const [people, setPeople] = useState<string[]>(todo?.assigneeIds ?? event?.participantIds ?? []);
+  // Leer = alle. Ein neuer Termin aus dem Kalender gehört zunächst der Person, die ihn anlegt
+  const [people, setPeople] = useState<string[]>(() => {
+    if (todo) return todo.assigneeIds;
+    if (event) {
+      const ids = event.participantIds;
+      return members.data?.every((m) => ids.includes(m.id)) ? [] : ids;
+    }
+    return defaults?.kind === 'event' && me.data ? [me.data.user.id] : [];
+  });
+  // Bleibt im Entwurf, auch wenn „Als Aufgabe“ zwischendurch aus ist
   const [projectId, setProjectId] = useState(todo?.projectId ?? defaults?.projectId ?? '');
-  const [notes, setNotes] = useState(todo?.notes ?? event?.notes ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [validationError, setValidationError] = useState<Error | null>(null);
+
+  const [stack, setStack] = useState<View[]>([]);
+  /** Termin, dessen Detail offen ist; null = Erinnerungen ohne Termin */
+  const [slotIndex, setSlotIndex] = useState<number | null>(null);
+  const [reminderIndex, setReminderIndex] = useState(0);
+  /** Gerade hinzugefügt: unberührt nimmt „Zurück“ es wieder weg */
+  const [added, setAdded] = useState<string | null>(null);
+
   const eventId = todo?.eventId ?? defaults?.eventId ?? null;
-  const isEvent = slots.length > 0;
   const today = localIsoDate(new Date());
-  // Worauf sich Erinnerungen beziehen: Termine, sonst die Fälligkeit, sonst ein fester Tag
-  const anchor: ReminderAnchorKind = isEvent
-    ? slots.every((s) => s.startMinute === null)
-      ? 'day'
-      : 'timed'
-    : isTask && todo?.dueDate
-      ? 'day'
-      : 'none';
-  const shownReminders =
-    anchor === 'none' ? reminderList.map((r) => toFixedDay(r, today)) : reminderList;
-  const remind = shownReminders.length > 0;
-  const nothingChosen = !isTask && !isEvent && !remind;
+  const hasSlots = slots.length > 0;
+  // Ein bestehender Eintrag aus Terminen geht ohne Termine nur als Aufgabe weiter
+  const lostEvent = event !== null && !isTask && !hasSlots;
+  const nothingChosen = lostEvent || (!isTask && !hasSlots && loose.length === 0);
+  const multiDayTask = isTask && slots.some((s) => s.endDate);
   const project = projects.data?.find((p) => p.id === projectId);
 
-  /** Reine Termine, einer je Termin-Abschnitt: ganztägig oder Zeitraum (ohne Ende eine Stunde) */
-  async function submitEvents() {
-    const inputs = [];
-    for (const [index, slot] of slots.entries()) {
-      const allDay = slot.startMinute === null;
-      const start = slot.startMinute ?? 0;
-      // Bestehender Termin, Zeit nicht geändert: genau so lassen (auch über mehrere Tage)
-      const keepTime =
-        event !== null && index === 0 && initialEventSlot && sameSlot(slot, initialEventSlot);
-      const parsed = calendarEventInputSchema.safeParse({
-        title,
-        allDay,
-        startsAt: keepTime
-          ? event.startsAt
-          : localDateTime(slot.plannedDate, allDay ? 0 : start).toISOString(),
-        endsAt: keepTime
-          ? event.endsAt
-          : localDateTime(
-              slot.plannedDate,
-              allDay ? 24 * 60 : start + (slot.durationMinutes ?? DEFAULT_EVENT_MINUTES),
-            ).toISOString(),
-        // Reiner Termin: der Person zugeordnet, die ihn anlegt (sichtbar ist er für alle);
-        // ein bestehender behält Beteiligte und Ort
-        participantIds: event ? event.participantIds : me.data ? [me.data.user.id] : [],
-        location: event?.location ?? null,
-        notes: notes || null,
-        // Feste Tage nur beim ersten Termin, sonst entstünden sie mehrfach
-        reminders: shownReminders
-          .filter((r) =>
-            r.kind === 'ABSOLUTE'
-              ? index === 0
-              : r.slotIndex === null || r.slotIndex === undefined || r.slotIndex === index,
-          )
-          .map(({ slotIndex: _slotIndex, ...r }) => r),
-      });
-      if (!parsed.success) {
-        setValidationError(new Error(parsed.error.issues[0]?.message));
-        return;
-      }
-      inputs.push(parsed.data);
+  /** Termine ohne Aufgabe: ein gemeinsamer Eintrag */
+  function submitEvents() {
+    const parsed = eventEntrySchema.safeParse({
+      id: event?.id,
+      title,
+      notes: notes || null,
+      // Termine speichern die Beteiligten einzeln: „Alle“ sind alle Mitglieder
+      participantIds: people.length ? people : (members.data ?? []).map((m) => m.id),
+      events: slots.map((slot, index) => {
+        const range = slotRange(slot, DEFAULT_EVENT_MINUTES);
+        // Zeit nicht geändert: genau so lassen
+        const before = ownEvents.find((e) => e.id === slot.id);
+        const same = before && sameSlot(slot, eventSlot(before));
+        return {
+          id: before?.id,
+          allDay: slot.startMinute === null,
+          startsAt: same ? before.startsAt : range.start.toISOString(),
+          endsAt: same ? before.endsAt : range.end.toISOString(),
+          location: slot.location?.trim() || null,
+          // Eine eigenständige Erinnerung geht mit dem ersten Termin mit
+          reminders: [...(slot.reminders ?? []), ...(index === 0 ? loose : [])],
+        };
+      }),
+    });
+    if (!parsed.success) {
+      setValidationError(new Error(parsed.error.issues[0]?.message));
+      return;
     }
     setValidationError(null);
-    try {
-      for (const [index, input] of inputs.entries()) {
-        await saveEvent.mutateAsync({ id: index === 0 ? event?.id : undefined, input });
-      }
-      onDone();
-    } catch {
-      // Fehler zeigt FormError über saveEvent.error
-    }
+    saveEntry.mutate(parsed.data, { onSuccess: onDone });
   }
 
-  /** Nur „Erinnerung“: eigenständige Erinnerungen, Text sonst der Titel */
+  /** Nur Erinnerung: eigenständige Erinnerungen, Text sonst der Titel */
   async function submitReminders() {
     const inputs = [];
-    for (const r of shownReminders) {
+    for (const r of loose) {
       const parsed = reminderCreateSchema.safeParse({
         ...r,
         id: undefined,
-        slotIndex: undefined,
         text: r.text?.trim() || title.trim() || null,
+        personIds: people,
       });
       if (!parsed.success) {
         setValidationError(new Error(parsed.error.issues[0]?.message));
@@ -284,30 +271,22 @@ function TodoForm({
     }
   }
 
-  /** Erinnerungen der Aufgabe: „Für jeden Termin“ wird je Termin eine eigene */
-  function taskReminders() {
-    // Aus einem Termin wird eine Aufgabe: seine Erinnerungen werden neu angelegt
-    const list = event ? shownReminders.map((r) => ({ ...r, id: undefined })) : shownReminders;
-    return list.flatMap((r) => {
-      if (r.kind === 'ABSOLUTE' || !isEvent) return [{ ...r, slotIndex: null }];
-      if (r.slotIndex !== null && r.slotIndex !== undefined && r.slotIndex < slots.length) {
-        return [r];
-      }
-      return slots.map((_, i) => ({ ...r, id: i === 0 ? r.id : undefined, slotIndex: i }));
-    });
-  }
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (nothingChosen) return;
-    if (!isTask) {
-      void (isEvent ? submitEvents() : submitReminders());
+  function submitTask() {
+    if (multiDayTask) {
+      setValidationError(new Error(MULTI_DAY_TASK));
       return;
     }
+    // Aus Terminen wird eine Aufgabe: ihre Erinnerungen werden neu angelegt
+    const keepIds = (r: ReminderInput) => (event ? { ...r, id: undefined } : r);
     const parsed = todoInputSchema.safeParse({
       title,
       slots,
-      reminders: taskReminders(),
+      reminders: [
+        ...slots.flatMap((s, i) =>
+          (s.reminders ?? []).map((r) => ({ ...keepIds(r), slotIndex: i })),
+        ),
+        ...loose.map((r) => ({ ...keepIds(r), slotIndex: null })),
+      ],
       assigneeIds: people,
       projectId: projectId || null,
       notes: notes || null,
@@ -315,7 +294,7 @@ function TodoForm({
       dueDate: todo?.dueDate ?? null,
       eventId,
       kind: todo?.kind ?? 'TASK',
-      color: todo?.color ?? null,
+      color: todo?.color ?? event?.color ?? null,
     });
     if (!parsed.success) {
       setValidationError(new Error(parsed.error.issues[0]?.message));
@@ -325,208 +304,384 @@ function TodoForm({
     save.mutate(
       { id: todo?.id, input: parsed.data },
       {
-        // Termin → Aufgabe: die Aufgabe trägt jetzt die Termine, der alte Termin entfällt
-        onSuccess: () => (event ? removeEvent.mutate(event.id, { onSuccess: onDone }) : onDone()),
+        // Die Aufgabe trägt jetzt die Termine, der alte Eintrag entfällt
+        onSuccess: () => (event ? removeEntry.mutate(event.id, { onSuccess: onDone }) : onDone()),
       },
     );
   }
 
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    // Aus einer Aufgabe der Checkliste (eigener Dialog im Formular): nur diese speichern
+    if (e.target !== e.currentTarget) return;
+    if (nothingChosen || stack.length > 0) return;
+    if (isTask) submitTask();
+    else if (hasSlots) submitEvents();
+    else void submitReminders();
+  }
+
+  /* ---------- Detailansichten ---------- */
+
+  const view = stack.at(-1) ?? 'main';
+  const slot = slotIndex === null ? undefined : slots[slotIndex];
+  const setSlot = (next: SlotDraft) => setSlots(slots.map((s, i) => (i === slotIndex ? next : s)));
+  const slotReminders = slotIndex === null ? loose : (slot?.reminders ?? []);
+  const setSlotReminders = (list: ReminderInput[]) =>
+    slotIndex === null ? setLoose(list) : slot && setSlot({ ...slot, reminders: list });
+  const reminder = slotReminders[reminderIndex] ?? null;
+  const anchor: ReminderAnchorKind = slot
+    ? slot.startMinute === null
+      ? 'day'
+      : 'timed'
+    : reminder?.kind === 'RELATIVE'
+      ? 'day'
+      : 'none';
+  const defaultDate = slot?.plannedDate ?? todo?.dueDate ?? today;
+
+  /** Übernehmen: aus dem Termin bzw. einer Auswahl zur Hauptansicht, sonst zum Termin zurück */
+  function done() {
+    setAdded(null);
+    setStack(stack.includes('slot') && view !== 'slot' ? ['slot'] : []);
+  }
+
+  function back() {
+    let left = slotReminders.length;
+    if (view === 'slot' && added !== null && JSON.stringify(slot) === added) {
+      setSlots(slots.filter((_, i) => i !== slotIndex));
+    }
+    if (view === 'reminder' && added !== null && JSON.stringify(reminder) === added) {
+      setSlotReminders(slotReminders.filter((_, i) => i !== reminderIndex));
+      left -= 1;
+    }
+    if (view === 'slot' || view === 'reminder') setAdded(null);
+    const next = stack.slice(0, -1);
+    // Eine Liste mit nur einer Erinnerung gibt es nicht
+    setStack(next.at(-1) === 'reminders' && left < 2 ? next.slice(0, -1) : next);
+  }
+
+  function openSlot(index: number) {
+    setAdded(null);
+    setSlotIndex(index);
+    setStack(['slot']);
+  }
+
+  function addSlot() {
+    const next = newSlot(slots);
+    setSlots([...slots, next]);
+    setSlotIndex(slots.length);
+    setAdded(JSON.stringify(next));
+    setStack(['slot']);
+  }
+
+  function openReminder(index: number) {
+    setAdded(null);
+    setReminderIndex(index);
+    setStack([...stack, 'reminder']);
+  }
+
+  /** Weitere Erinnerung am Termin bzw. am Eintrag */
+  function addReminder() {
+    const next = defaultReminder(slot ? anchor : 'none', defaultDate);
+    if (!slot) next.atMinute = suggestedStart(next.date ?? defaultDate);
+    setSlotReminders([...slotReminders, next]);
+    setReminderIndex(slotReminders.length);
+    setAdded(JSON.stringify(next));
+    setStack(slot ? ['slot', 'reminders', 'reminder'] : ['reminder']);
+  }
+
+  /** „Nur erinnern“: ohne Termin, gleich mit Tag und Uhrzeit */
+  function remindOnly() {
+    const next = {
+      ...defaultReminder('none', today),
+      atMinute: suggestedStart(today),
+    };
+    setSlotIndex(null);
+    setLoose([...loose, next]);
+    setReminderIndex(loose.length);
+    setAdded(JSON.stringify(next));
+    setStack(['reminder']);
+  }
+
+  function setReminder(next: ReminderInput | null) {
+    if (next) {
+      const list = [...slotReminders];
+      list[Math.min(reminderIndex, list.length)] = next;
+      setSlotReminders(list);
+      return;
+    }
+    const rest = slotReminders.filter((_, i) => i !== reminderIndex);
+    setSlotReminders(rest);
+    // „Keine“ lässt die Auswahl offen; entfernt aus mehreren: eine Ebene zurück
+    if (!slot) setStack([]);
+    else if (slotReminders.length > 1) setStack(rest.length > 1 ? ['slot', 'reminders'] : ['slot']);
+  }
+
+  /** Gespeicherte Termine, die beim Löschen mit verschwinden */
+  const slotTotal = todo ? todo.slots.length : ownEvents.length;
+  const saving = save.isPending || saveEntry.isPending || saveReminder.isPending;
+  const page =
+    view === 'slot'
+      ? `slot-${slotIndex}`
+      : view === 'reminder'
+        ? `reminder-${slotIndex}-${reminderIndex}`
+        : view;
+  const entryTitle = title.trim() || null;
+  const kind = entryKind({ isTask, slotCount: slots.length, reminderCount: loose.length });
   const doneBy = members.data?.find((m) => m.id === todo?.doneById);
   const linkedEvent = events.data?.find((e) => e.id === eventId);
-
-  return (
-    <form onSubmit={onSubmit} noValidate autoComplete="off" className="todo-form">
-      <label className="field">
-        <span>{plainLabel('Titel')}</span>
-        <input
-          autoComplete="off"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          data-autofocus={(!todo && !event) || undefined}
-          enterKeyHint="done"
-          required
-        />
-      </label>
-
-      {todo?.done && (
-        <p className="hint">
-          <CheckCircleIcon className="icon-sm" weight="fill" aria-hidden />
-          Erledigt
-          {doneBy ? ` von ${doneBy.displayName}` : ''}
-          {todo.doneAt
-            ? ` am ${formatShortDate.format(new Date(todo.doneAt))}, ${formatTime.format(new Date(todo.doneAt))}`
-            : ''}
-        </p>
-      )}
-
-      {/* Termin: wann. Ohne „Aufgabe“ wird daraus ein reiner Termin */}
-      <ScheduleBox slots={slots} onChange={setSlots} locked={event !== null} />
-
-      {/* Aufgabe: abhakbar, für wen, Projekt. Mit Termin steht sie zur Zeit im Kalender */}
-      <ToggleBox
-        title="Aufgabe"
-        summary={[peopleSummary(people, members.data), project?.name].filter(Boolean).join(' · ')}
-        on={isTask}
-        onToggle={setIsTask}
-        locked={todo !== null}
-      >
-        <PeopleChips label="Für wen?" members={members.data} value={people} onChange={setPeople} />
-        <label className="field">
-          <span>Projekt</span>
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            <option value="">Kein Projekt</option>
-            {projects.data
-              ?.filter((p) => !p.archived || p.id === projectId)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
-        </label>
-      </ToggleBox>
-
-      {/* Erinnerung: zum Termin, zur Fälligkeit oder an einem festen Tag – oder für sich */}
-      <ReminderBox
-        value={shownReminders}
-        onChange={setReminderList}
-        anchor={anchor}
-        defaultDate={slots[0]?.plannedDate ?? todo?.dueDate ?? today}
-        slotLabels={slots.map((slot, i) => `Termin ${i + 1} (${slotSummary(slot)})`)}
-      />
-
-      <label className="field">
-        <span>{plainLabel('Notiz')}</span>
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
-      </label>
-
-      <FormError
-        error={
-          validationError ??
-          save.error ??
-          saveEvent.error ??
-          saveReminder.error ??
-          patch.error ??
-          remove.error ??
-          removeEvent.error
-        }
-      />
-      {nothingChosen && (
-        <small className="field-hint">
-          Schalte „Termin“, „Aufgabe“ oder „Erinnerung“ ein – oder mehrere.
-        </small>
-      )}
-      <button
-        className="button block"
-        type="submit"
-        disabled={nothingChosen || save.isPending || saveEvent.isPending || saveReminder.isPending}
-      >
-        {todo || event ? 'Speichern' : 'Hinzufügen'}
-      </button>
-      {event && (
-        <button
-          className={confirmDelete ? 'button danger block' : 'button secondary block'}
-          type="button"
-          disabled={removeEvent.isPending}
-          onClick={() =>
-            confirmDelete
-              ? removeEvent.mutate(event.id, { onSuccess: onDone })
-              : setConfirmDelete(true)
-          }
-        >
-          {confirmDelete ? 'Wirklich löschen?' : 'Termin löschen'}
-        </button>
-      )}
-      {event?.source === 'google' && (
-        <p className="hint">
-          <GoogleLogoIcon className="icon-sm" aria-hidden />
-          Mit Google Kalender verbunden. Änderungen werden dort übernommen.
-        </p>
-      )}
-      {/* Checkliste des Termins: eigene Aufgaben dazu, z. B. „Tisch decken“ */}
-      {event && !isTask && <EventTasks eventId={event.id} />}
-      {todo && (
-        <>
-          <button
-            className="button secondary block"
-            type="button"
-            disabled={patch.isPending}
-            onClick={() =>
-              patch.mutate({ id: todo.id, patch: { done: !todo.done } }, { onSuccess: onDone })
-            }
-          >
-            {todo.done ? 'Wieder öffnen' : 'Als erledigt markieren'}
-          </button>
-          {/* Löschen entfernt die Aufgabe ganz, anders als „Termin“ ausschalten: darum nachfragen */}
-          <button
-            className={confirmDelete ? 'button danger block' : 'button secondary block'}
-            type="button"
-            disabled={remove.isPending}
-            onClick={() =>
-              confirmDelete ? remove.mutate(todo.id, { onSuccess: onDone }) : setConfirmDelete(true)
-            }
-          >
-            {confirmDelete ? 'Wirklich endgültig löschen?' : 'Aufgabe löschen'}
-          </button>
-        </>
-      )}
-      {linkedEvent && (
-        <small className="field-hint">
-          Gehört zu „{linkedEvent.title}“ am{' '}
-          {formatShortDate.format(new Date(linkedEvent.startsAt))}
-        </small>
-      )}
-    </form>
+  const detailHeader = (heading: string) => (
+    <EntryHeader
+      back
+      title={heading}
+      subtitle={entryTitle}
+      saveLabel="Übernehmen"
+      onSave={done}
+      onClose={back}
+    />
   );
-}
+  const warning = multiDayTask
+    ? MULTI_DAY_TASK
+    : lostEvent
+      ? 'Ohne Termin geht dieser Eintrag nur als Aufgabe weiter: Termin hinzufügen, „Als Aufgabe“ einschalten oder ganz unten löschen.'
+      : nothingChosen
+        ? 'Füge einen Termin oder eine Erinnerung hinzu oder schalte „Als Aufgabe“ ein.'
+        : null;
 
-/** „Alle“ oder Namen, z. B. „Christoph, Jannik“ */
-function peopleSummary(ids: string[], members: Member[] | undefined) {
-  if (ids.length === 0) return 'Für alle';
-  return (members ?? [])
-    .filter((m) => ids.includes(m.id))
-    .map((m) => m.displayName)
-    .join(', ');
-}
-
-function PeopleChips({
-  label,
-  members,
-  value,
-  onChange,
-}: {
-  label: string;
-  members: Member[] | undefined;
-  value: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const toggle = (id: string) =>
-    onChange(value.includes(id) ? value.filter((i) => i !== id) : [...value, id]);
   return (
-    <div className="field">
-      <span>{label}</span>
-      <div className="chips" role="group" aria-label={label}>
-        <button
-          type="button"
-          className={value.length === 0 ? 'chip selected' : 'chip'}
-          aria-pressed={value.length === 0}
-          onClick={() => onChange([])}
-        >
-          Alle
-        </button>
-        {members?.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className={value.includes(m.id) ? 'chip selected' : 'chip'}
-            aria-pressed={value.includes(m.id)}
-            onClick={() => toggle(m.id)}
-          >
-            <Avatar name={m.displayName} emoji={m.emoji} size="xs" />
-            {m.displayName}
-          </button>
-        ))}
-      </div>
-    </div>
+    <form onSubmit={onSubmit} noValidate autoComplete="off" className="sheet-stack">
+      <PageStack page={page} depth={stack.length} onBack={back}>
+        {view === 'main' && (
+          <>
+            <EntryHeader
+              title={heading}
+              subtitle={kind}
+              saveLabel={todo || event ? 'Speichern' : 'Hinzufügen'}
+              disabled={nothingChosen || saving}
+              onClose={onDone}
+            />
+
+            <ListGroup even>
+              <TitleInput value={title} onChange={setTitle} autoFocus={!todo && !event} />
+              <NoteInput value={notes} onChange={setNotes} />
+              <ListRow
+                icon={UsersIcon}
+                label="Für wen?"
+                value={<AvatarStack size="sm" personIds={people} members={members.data} />}
+                onClick={() => setStack(['people'])}
+              />
+            </ListGroup>
+
+            <SlotRows
+              slots={slots}
+              onOpen={openSlot}
+              onAdd={addSlot}
+              footer={
+                !hasSlots &&
+                loose.length === 0 && (
+                  <ActionRow icon={BellIcon} quiet onClick={remindOnly}>
+                    Nur erinnern
+                  </ActionRow>
+                )
+              }
+            >
+              {loose.map((r, i) => (
+                <ListRow
+                  key={r.id ?? `erinnerung-${i}`}
+                  icon={BellIcon}
+                  label={reminderValue(r)}
+                  detail={r.text || 'Erinnerung ohne Termin'}
+                  onClick={() => {
+                    setSlotIndex(null);
+                    openReminder(i);
+                  }}
+                />
+              ))}
+            </SlotRows>
+
+            <div>
+              <FormGroup label="Aufgabe">
+                <ListGroup>
+                  <SwitchRow
+                    icon={CheckCircleIcon}
+                    label="Als Aufgabe"
+                    checked={isTask}
+                    // eine bestehende Aufgabe bleibt eine Aufgabe
+                    disabled={todo !== null}
+                    onChange={setIsTask}
+                  />
+                  <Collapse open={isTask}>
+                    <ListRow
+                      icon={FolderIcon}
+                      label="Projekt"
+                      value={project?.name ?? 'Keins'}
+                      onClick={() => setStack(['project'])}
+                    />
+                  </Collapse>
+                  {/* Nur eine gespeicherte Aufgabe lässt sich erledigen */}
+                  {todo && (
+                    <ActionRow
+                      icon={todo.done ? ArrowCounterClockwiseIcon : CheckIcon}
+                      disabled={patch.isPending}
+                      onClick={() =>
+                        patch.mutate(
+                          { id: todo.id, patch: { done: !todo.done } },
+                          { onSuccess: onDone },
+                        )
+                      }
+                    >
+                      {todo.done ? 'Wieder öffnen' : 'Als erledigt markieren'}
+                    </ActionRow>
+                  )}
+                </ListGroup>
+              </FormGroup>
+              {todo?.done && (
+                <p className="form-hint">
+                  Erledigt
+                  {doneBy ? ` von ${doneBy.displayName}` : ''}
+                  {todo.doneAt
+                    ? ` am ${formatShortDate.format(new Date(todo.doneAt))}, ${formatTime.format(new Date(todo.doneAt))}`
+                    : ''}
+                </p>
+              )}
+              {warning && <Notice tone="warning">{warning}</Notice>}
+              {linkedEvent && (
+                <p className="form-hint">
+                  Gehört zu „{linkedEvent.title}“ am{' '}
+                  {formatShortDate.format(new Date(linkedEvent.startsAt))}.
+                </p>
+              )}
+            </div>
+
+            <FormError
+              error={
+                validationError ??
+                save.error ??
+                saveEntry.error ??
+                saveReminder.error ??
+                patch.error ??
+                remove.error ??
+                removeEntry.error
+              }
+            />
+
+            {/* Checkliste des Eintrags: eigene Aufgaben dazu, z. B. „Tisch decken“ */}
+            {event && !isTask && <EventTasks eventId={event.id} />}
+
+            {ownEvents.some((e) => e.source === 'google') && (
+              <p className="form-hint">
+                <GoogleLogoIcon className="icon-xs" weight="bold" aria-hidden /> Mit Google Kalender
+                verbunden. Änderungen werden dort übernommen.
+              </p>
+            )}
+
+            {/* Löscht den ganzen Eintrag, nicht nur einzelne Termine: darum nachfragen */}
+            {(todo || event) && (
+              <ListGroup>
+                <ActionRow
+                  centered
+                  disabled={remove.isPending || removeEntry.isPending}
+                  onClick={() => {
+                    if (!confirmDelete) setConfirmDelete(true);
+                    else if (todo) remove.mutate(todo.id, { onSuccess: onDone });
+                    else if (event) removeEntry.mutate(event.id, { onSuccess: onDone });
+                  }}
+                >
+                  {!confirmDelete
+                    ? 'Löschen'
+                    : slotTotal > 1
+                      ? `Wirklich löschen, mit ${slotTotal} Terminen?`
+                      : 'Wirklich löschen?'}
+                </ActionRow>
+              </ListGroup>
+            )}
+          </>
+        )}
+
+        {view === 'slot' && slot && (
+          <>
+            {detailHeader(slot.id ? 'Termin bearbeiten' : 'Neuer Termin')}
+            <SlotDetail
+              slot={slot}
+              multiDay={!isTask}
+              onChange={setSlot}
+              onRemove={() => {
+                setSlots(slots.filter((_, i) => i !== slotIndex));
+                setAdded(null);
+                setStack([]);
+              }}
+              onOpenReminders={() => {
+                if (slotReminders.length > 1) setStack(['slot', 'reminders']);
+                else {
+                  setReminderIndex(0);
+                  setStack(['slot', 'reminder']);
+                }
+              }}
+            />
+          </>
+        )}
+
+        {view === 'people' && (
+          <>
+            {detailHeader('Für wen?')}
+            <div>
+              <PeopleOptions
+                label="Für wen?"
+                members={members.data}
+                value={people}
+                onChange={setPeople}
+              />
+              <p className="form-hint">
+                Du kannst mehrere Personen wählen.
+                {isTask && ' Erledigt eine Person die Aufgabe, ist sie für alle erledigt.'}
+              </p>
+            </div>
+          </>
+        )}
+
+        {view === 'project' && (
+          <>
+            {detailHeader('Projekt')}
+            <ListGroup role="radiogroup" aria-label="Projekt">
+              <OptionRow
+                label="Kein Projekt"
+                selected={projectId === ''}
+                onClick={() => setProjectId('')}
+              />
+              {projects.data
+                ?.filter((p) => !p.archived || p.id === projectId)
+                .map((p) => (
+                  <OptionRow
+                    key={p.id}
+                    label={p.name}
+                    selected={p.id === projectId}
+                    onClick={() => setProjectId(p.id)}
+                  />
+                ))}
+            </ListGroup>
+          </>
+        )}
+
+        {view === 'reminders' && (
+          <>
+            {detailHeader('Erinnerungen')}
+            <ReminderList value={slotReminders} onOpen={openReminder} onAdd={addReminder} />
+          </>
+        )}
+
+        {view === 'reminder' && (
+          <>
+            {detailHeader('Erinnerung')}
+            <ReminderDetail
+              value={reminder}
+              anchor={anchor}
+              defaultDate={defaultDate}
+              removable={!slot || slotReminders.length > 1}
+              onChange={setReminder}
+              onAdd={slotReminders.length === 1 ? addReminder : undefined}
+            />
+          </>
+        )}
+      </PageStack>
+    </form>
   );
 }

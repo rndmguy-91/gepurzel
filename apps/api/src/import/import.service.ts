@@ -323,6 +323,7 @@ export class ImportService {
               plannedDate: dayToDb(p.date),
               startMinute: p.startMinute,
               durationMinutes: p.durationMinutes,
+              location: p.entry.location,
             };
             if (p.status === 'changed' && p.existingId) {
               await tx.todo.update({ where: { id: p.existingId }, data: fields });

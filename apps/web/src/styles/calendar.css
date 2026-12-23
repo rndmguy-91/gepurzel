@@ -1,0 +1,606 @@
+/* Planung › Kalender: Kopf, Tag, Woche, Monat, Jahr */
+.calendar-page {
+  gap: var(--space-3);
+}
+
+/* Feste Kopfzeile: Chip-Reihe von Planung (mit Plus), darunter Titel und Ansicht */
+.calendar-header {
+  view-transition-name: calendar-header;
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  height: calc(env(safe-area-inset-top) + var(--size-calendar-header));
+  /* deckt den Bereich unter der Statusleiste mit ab */
+  margin: calc(-1 * (env(safe-area-inset-top) + var(--page-padding-top)))
+    calc(-1 * var(--page-padding-inline)) 0;
+  padding: calc(env(safe-area-inset-top) + var(--page-padding-top)) var(--page-padding-inline) 0;
+  background: var(--color-background);
+}
+
+.calendar-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--size-calendar-title);
+}
+
+.calendar-title {
+  min-width: 0;
+  text-align: left;
+}
+
+.calendar-title h2 {
+  overflow: hidden;
+  font-size: var(--font-size-2xl);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Feste Zeile direkt unter dem Kopf: Wochentage bzw. Personen und Ganztägiges */
+.weekday-header,
+.day-view-header {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + var(--size-calendar-header));
+  z-index: var(--z-sticky);
+  display: grid;
+  background: var(--color-background);
+}
+
+.weekday-header {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding-block: var(--space-1);
+}
+
+/* „Heute“ unten links */
+.today-button {
+  /* bleibt bei Zoom- und Wischanimationen stehen */
+  view-transition-name: today-button;
+  position: fixed;
+  bottom: calc(var(--size-navigation) + var(--space-3));
+  left: max(
+    calc(var(--page-padding-inline) + env(safe-area-inset-left)),
+    calc((100vw - var(--size-content-max)) / 2 + var(--page-padding-inline))
+  );
+  z-index: var(--z-navigation);
+  min-height: var(--size-touch);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-elevated);
+  color: var(--color-primary-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  box-shadow: var(--shadow-floating);
+}
+
+.today-button:active {
+  background: var(--color-surface-secondary);
+}
+
+/* ---------- Einträge ---------- */
+/* Gefüllt = Termin einer Person, kräftiger = gemeinsam, weiß mit Rand = Aufgabe, in der
+   eigenen Farbe = Farbe trägt Information (z. B. importierte Müllabfuhr) */
+.calendar-event,
+.event-chip,
+.mini-event,
+.task-chip {
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--color-event-single);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+}
+
+:is(.calendar-event, .event-chip, .mini-event).shared {
+  background: var(--color-event-shared);
+}
+
+:is(.calendar-event, .mini-event).task,
+.task-chip {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-primary-muted);
+}
+
+:is(.calendar-event, .event-chip, .mini-event)[data-color] {
+  background: var(--tag);
+  color: var(--tag-on);
+}
+
+/* Erledigt: bleibt sichtbar, aber zurückhaltend und durchgestrichen */
+:is(.calendar-event, .mini-event, .task-chip).done {
+  opacity: 0.6;
+}
+
+.calendar-event.done strong,
+.mini-event.done,
+.task-chip.done button {
+  text-decoration: line-through;
+}
+
+.event-chip,
+.mini-event,
+.calendar-event strong,
+.task-chip button:not(.check) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Tag ---------- */
+.day-view {
+  --calendar-day-height: calc(24 * var(--calendar-hour-height));
+}
+
+.day-view-header {
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+
+.day-view-row {
+  display: grid;
+  grid-template-columns: var(--calendar-gutter) repeat(var(--calendar-columns), minmax(0, 1fr));
+  align-items: center;
+  column-gap: var(--calendar-event-inset);
+}
+
+.day-view-allday-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+}
+
+.day-view-person {
+  overflow: hidden;
+  padding-inline: var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-chip,
+.task-chip {
+  min-width: 0;
+  font-size: var(--font-size-xs);
+}
+
+.event-chip {
+  padding: var(--space-1) var(--space-2);
+}
+
+.event-chip.shared {
+  text-align: center;
+}
+
+.task-chip {
+  display: flex;
+  align-items: center;
+}
+
+.task-chip button:not(.check) {
+  flex: 1;
+  padding: var(--space-1) var(--space-1) var(--space-1) 0;
+  text-align: left;
+}
+
+/* Das Raster ist eine weiße Fläche; freie Stelle antippen legt einen Eintrag an */
+.day-view-grid {
+  position: relative;
+  height: var(--calendar-day-height);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  cursor: copy;
+}
+
+.day-view-hour {
+  position: relative;
+  height: var(--calendar-hour-height);
+  margin-left: var(--calendar-gutter);
+}
+
+.day-view-hour + .day-view-hour {
+  border-top: var(--divider-width) solid var(--color-divider);
+}
+
+.day-view-hour-label {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  width: var(--calendar-gutter);
+  padding-right: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transform: translateY(-50%);
+}
+
+/* Spalten-Trennlinien und Ebene für Termine liegen deckungsgleich über dem Stundenraster */
+.day-view-columns,
+.day-view-events {
+  position: absolute;
+  inset: 0 0 0 var(--calendar-gutter);
+  display: grid;
+  grid-template-columns: repeat(var(--calendar-columns), 1fr);
+  grid-template-rows: 100%;
+}
+
+.day-view-column + .day-view-column {
+  border-left: var(--divider-width) solid var(--color-divider);
+}
+
+.calendar-event {
+  position: absolute;
+  top: calc(var(--event-start) * var(--calendar-hour-height) / 60 + var(--calendar-event-inset));
+  right: var(--calendar-event-inset);
+  left: var(--calendar-event-inset);
+  grid-row: 1;
+  display: grid;
+  align-content: start;
+  gap: var(--space-half);
+  height: calc(
+    var(--event-duration) * var(--calendar-hour-height) / 60 - 2 * var(--calendar-event-inset)
+  );
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+}
+
+.calendar-event span:not(.check-circle) {
+  color: color-mix(in srgb, currentColor 75%, transparent);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-event.shared {
+  z-index: var(--z-raised);
+}
+
+/* Aufgabe: Häkchen links, lässt sich ziehen */
+.calendar-event.task {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  padding: var(--space-half) var(--space-1) 0 var(--space-half);
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.calendar-event.task > button:not(.check) {
+  display: grid;
+  padding-block: var(--space-half);
+  text-align: left;
+}
+
+:is(.calendar-event, .task-chip) .check {
+  --size-check: 18px;
+  width: calc(var(--size-check) + var(--space-2));
+  height: calc(var(--size-check) + var(--space-2));
+  margin: 0;
+}
+
+.calendar-event.dragging {
+  z-index: calc(var(--z-raised) + 1);
+  box-shadow: var(--shadow-menu);
+}
+
+/* Griff unten zum Ändern der Dauer */
+.resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--space-3);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.resize-handle::after {
+  content: '';
+  position: absolute;
+  bottom: var(--space-half);
+  left: 50%;
+  width: var(--space-6);
+  height: var(--space-half);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-muted);
+  transform: translateX(-50%);
+}
+
+.day-view-now {
+  position: absolute;
+  top: calc(var(--now-minute) * var(--calendar-hour-height) / 60);
+  right: 0;
+  left: var(--calendar-gutter);
+  z-index: calc(var(--z-raised) + 1);
+  height: var(--control-border-width);
+  background: var(--color-primary);
+  pointer-events: none;
+}
+
+.day-view-now::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: var(--size-dot);
+  height: var(--size-dot);
+  border-radius: var(--radius-full);
+  background: inherit;
+  transform: translate(-50%, -50%);
+}
+
+/* ---------- Woche und Monat ---------- */
+.weekday {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-align: center;
+}
+
+.day-number {
+  display: grid;
+  place-items: center;
+  width: var(--size-day-number);
+  height: var(--size-day-number);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.day-number.today,
+.year-day.today {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.day-entries {
+  display: grid;
+  gap: var(--space-half);
+  width: 100%;
+  min-width: 0;
+}
+
+.mini-event {
+  padding: 0 var(--space-half);
+  border-radius: calc(var(--radius-small) / 2);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+.mini-more {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+}
+
+.week-view,
+.month-view {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.week-day,
+.month-day {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1) var(--space-half);
+}
+
+.week-day {
+  /* füllt den Bildschirm zwischen Kopfzeile und Navigation */
+  min-height: calc(
+    100dvh - env(safe-area-inset-top) - var(--size-calendar-header) - var(--size-navigation) -
+      var(--space-8)
+  );
+  padding-block: var(--space-3);
+}
+
+.week-day + .week-day {
+  border-left: var(--divider-width) solid var(--color-divider);
+}
+
+.week-day-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-half);
+}
+
+.month-day {
+  /* feste Höhe: nachladende Termine dürfen nichts verschieben (sonst springt das Scrollen) */
+  height: var(--calendar-month-day-height);
+  overflow: hidden;
+}
+
+.month-day:nth-child(n + 8) {
+  border-top: var(--divider-width) solid var(--color-divider);
+}
+
+.month-section {
+  padding-top: var(--space-4);
+}
+
+.month-section-title {
+  padding-bottom: var(--space-2);
+}
+
+.infinite-sentinel {
+  height: 1px;
+}
+
+/* ---------- Jahr ---------- */
+.year-section {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
+}
+
+.year-section-title {
+  font-size: var(--font-size-2xl);
+}
+
+.year-view {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--control-gap);
+}
+
+.year-month {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  text-align: left;
+}
+
+.year-month-name {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.year-month-name.current {
+  color: var(--color-primary-text);
+}
+
+.year-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+/* Überblick, keine Leseschrift: kleiner als die kleinste Textgröße, damit ein Jahr passt */
+.year-day {
+  position: relative;
+  font-size: calc(var(--font-size-micro) * 0.8);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.year-day.outside {
+  visibility: hidden;
+}
+
+.year-day.today {
+  border-radius: var(--radius-full);
+}
+
+.year-day.has-events:not(.today) {
+  color: var(--color-primary-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ---------- Übergänge (View Transitions) ----------
+   Kopfzeile und Navigation bleiben stehen und blenden nur über; der Inhalt darunter
+   zoomt bzw. gleitet. Der Ursprung (--transition-origin) ist der Punkt unter den Fingern. */
+
+/* Pinch-Zoom und Wischen gehören dem Kalender, nicht dem Browser */
+html.lock-page-zoom,
+html.lock-page-zoom body {
+  touch-action: pan-x pan-y;
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--easing-emphasized);
+}
+
+html[data-transition] ::view-transition-old(root),
+html[data-transition] ::view-transition-new(root) {
+  animation-duration: var(--duration-slow);
+  animation-timing-function: var(--easing-emphasized);
+  animation-fill-mode: both;
+  transform-origin: var(--transition-origin, 50% 40%);
+  mix-blend-mode: normal;
+}
+
+html[data-transition='zoom-in']::view-transition-old(root) {
+  animation-name: zoom-old-in;
+}
+html[data-transition='zoom-in']::view-transition-new(root) {
+  animation-name: zoom-new-in;
+}
+html[data-transition='zoom-out']::view-transition-old(root) {
+  animation-name: zoom-old-out;
+}
+html[data-transition='zoom-out']::view-transition-new(root) {
+  animation-name: zoom-new-out;
+}
+html[data-transition='next']::view-transition-old(root) {
+  animation-name: slide-old-next;
+}
+html[data-transition='next']::view-transition-new(root) {
+  animation-name: slide-new-next;
+}
+html[data-transition='prev']::view-transition-old(root) {
+  animation-name: slide-old-prev;
+}
+html[data-transition='prev']::view-transition-new(root) {
+  animation-name: slide-new-prev;
+}
+
+/* Hineinzoomen: das Alte wächst und verblasst, das Neue kommt aus der Tiefe */
+@keyframes zoom-old-in {
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+@keyframes zoom-new-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+/* Herauszoomen: umgekehrt */
+@keyframes zoom-old-out {
+  to {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes zoom-new-out {
+  from {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+/* Wischen: seitlich gleiten */
+@keyframes slide-old-next {
+  to {
+    opacity: 0;
+    transform: translateX(-30%);
+  }
+}
+@keyframes slide-new-next {
+  from {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+@keyframes slide-old-prev {
+  to {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+@keyframes slide-new-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-30%);
+  }
+}

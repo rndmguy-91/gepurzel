@@ -21,6 +21,7 @@ import {
   type ReminderUpdate,
   type TodoColor,
 } from '@gepurzel/shared';
+import { assertHouseholdMembers } from '../common/household-members';
 import { InjectConfig } from '../config/config.module';
 import type { Env } from '../config/env';
 import type { CalendarEvent, Prisma, Reminder, Todo, TodoSlot } from '../generated/prisma/client';
@@ -148,6 +149,7 @@ export class RemindersService implements OnModuleInit {
       eventId: row.eventId,
       todoId: row.todoId,
       slotId: row.slotId,
+      personIds: row.personIds,
       fireDate: dayFromDb(row.fireDate),
       fireMinute: row.fireMinute,
       fireAt: row.fireAt.toISOString(),
@@ -284,6 +286,15 @@ export class RemindersService implements OnModuleInit {
     return rows.map((r) => this.toDto(r));
   }
 
+  async byIds(householdId: string, ids: string[]): Promise<ReminderDto[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.reminder.findMany({
+      where: { householdId, id: { in: ids } },
+      include: withAnchor,
+    });
+    return rows.map((r) => this.toDto(r));
+  }
+
   private async find(householdId: string, id: string): Promise<ReminderRow> {
     const row = await this.prisma.reminder.findFirst({
       where: { id, householdId },
@@ -311,6 +322,7 @@ export class RemindersService implements OnModuleInit {
       const ok = await this.prisma.todo.count({ where: { id: input.todoId, householdId } });
       if (!ok) throw new NotFoundException('Aufgabe nicht gefunden');
     }
+    await assertHouseholdMembers(this.prisma, householdId, input.personIds ?? []);
     const fire = input.kind === 'ABSOLUTE' ? reminderFire(input, null, this.timeZone) : null;
     const row = await this.prisma.reminder.create({
       data: {
@@ -324,6 +336,7 @@ export class RemindersService implements OnModuleInit {
         atMinute: input.atMinute ?? null,
         text: input.text || null,
         color: input.color ?? null,
+        personIds: [...new Set(input.personIds ?? [])],
         source,
         createdById: userId,
         fireDate: dayToDb(fire?.fireDate ?? '1970-01-01'),
@@ -346,9 +359,13 @@ export class RemindersService implements OnModuleInit {
     if (!row.eventId && !row.todoId && (input.kind !== 'ABSOLUTE' || !input.text)) {
       throw new BadRequestException('Eine eigenständige Erinnerung braucht Text und Datum');
     }
+    if (input.personIds) {
+      await assertHouseholdMembers(this.prisma, householdId, input.personIds);
+    }
     await this.prisma.reminder.update({
       where: { id },
       data: {
+        personIds: input.personIds ? [...new Set(input.personIds)] : undefined,
         kind: input.kind,
         offsetMinutes: input.kind === 'RELATIVE' ? (input.offsetMinutes ?? null) : null,
         offsetDays: input.kind === 'RELATIVE' ? (input.offsetDays ?? null) : null,

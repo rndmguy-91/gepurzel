@@ -13,8 +13,11 @@ import {
 import {
   calendarEventInputSchema,
   calendarRangeSchema,
+  eventEntrySchema,
   type CalendarEventDto,
   type CalendarEventInput,
+  type EventEntryDto,
+  type EventEntryInput,
 } from '@gepurzel/shared';
 import type { z } from 'zod';
 import { CurrentAuth, type AuthContext } from '../auth/auth-context';
@@ -39,6 +42,33 @@ export class EventsController {
     @Body(new ZodValidationPipe(calendarEventInputSchema)) body: CalendarEventInput,
   ): Promise<CalendarEventDto> {
     return this.events.create(auth.household.id, auth.user.id, body);
+  }
+
+  /** Eintrag mit einem oder mehreren Terminen anlegen bzw. vollständig speichern */
+  @Put('entry')
+  saveEntry(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(eventEntrySchema)) body: EventEntryInput,
+  ): Promise<CalendarEventDto[]> {
+    return this.events.saveEntry(auth.household.id, auth.user.id, body);
+  }
+
+  /** Alle Termine des Eintrags, zu dem dieser Termin gehört, mit Erinnerungen */
+  @Get(':id/entry')
+  entry(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<EventEntryDto> {
+    return this.events.entry(auth.household.id, id);
+  }
+
+  @Delete(':id/entry')
+  @HttpCode(204)
+  async removeEntry(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.events.removeEntry(auth.household.id, id);
   }
 
   @Put(':id')

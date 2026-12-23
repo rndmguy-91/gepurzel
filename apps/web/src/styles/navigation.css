@@ -1,0 +1,270 @@
+/* Navigation: Kopfleiste mit Chips, schwebende Tab-Leiste, KI-Button, Ziehen zum Aktualisieren */
+
+/* ---------- Kopfleiste (components/PageToolbar, ChipNav) ---------- */
+.page-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--control-gap);
+}
+
+/*
+ * Bleibt auf jeder Seite oben stehen: Hintergrund bis unter die Statusleiste, darunter ein
+ * weicher Übergang. Im Kalender trägt der feste Kalenderkopf die Leiste (.calendar-header).
+ */
+.page > .page-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  /* Überall gleich: 16px zwischen Leiste und Inhalt */
+  margin: calc(-1 * (env(safe-area-inset-top) + var(--page-padding-top)))
+    calc(-1 * var(--page-padding-inline)) calc(var(--space-2) - var(--section-gap));
+  padding: calc(env(safe-area-inset-top) + var(--page-padding-top)) var(--page-padding-inline)
+    var(--space-2);
+  background: var(--color-background);
+}
+
+.page > .page-toolbar::after,
+.calendar-header::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: var(--size-header-fade);
+  background: linear-gradient(var(--color-background), transparent);
+  pointer-events: none;
+}
+
+/* Reihe scrollt seitlich bis an den Bildschirmrand */
+.chip-nav {
+  display: flex;
+  gap: var(--control-gap);
+  margin-inline: calc(-1 * var(--page-padding-inline));
+  padding-inline: var(--page-padding-inline);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.page-toolbar .chip-nav {
+  flex: 1;
+  min-width: 0;
+  /* rechts endet die Reihe vor dem Plus */
+  margin-right: 0;
+  padding-right: 0;
+}
+
+/* Rechts noch verborgene Chips: weich ausblenden statt hart abschneiden */
+.chip-nav.fade-right {
+  mask-image: linear-gradient(to right, black calc(100% - var(--space-8)), transparent);
+}
+
+/* Icon des Bereichs ganz links: ohne Rahmen, wie der aktive Tab unten */
+.chip-home {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-control);
+  height: var(--size-control);
+  color: var(--color-primary-text);
+}
+
+/* Runder Chip nur mit Symbol: zurück */
+.chip-back {
+  width: var(--size-control);
+  padding: 0;
+}
+
+/* ---------- Tab-Leiste und KI-Button (components/TabBar) ---------- */
+/* Unsichtbarer Rahmen über die Breite: links die Tabs, rechts der KI-Button. Dazwischen
+   gehen Tippen und Scrollen an den Inhalt darunter. */
+.bottom-bar {
+  position: fixed;
+  right: calc(var(--navigation-padding-inline) + env(safe-area-inset-right));
+  bottom: var(--navigation-offset);
+  left: calc(var(--navigation-padding-inline) + env(safe-area-inset-left));
+  z-index: var(--z-navigation);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  max-width: calc(var(--size-content-max) - 2 * var(--navigation-padding-inline));
+  margin-inline: auto;
+  pointer-events: none;
+}
+
+.bottom-bar > * {
+  pointer-events: auto;
+}
+
+/* Bei offener Tastatur weg, wie in nativen Apps (siehe useKeyboardInset) */
+html.keyboard-open .bottom-bar {
+  display: none;
+}
+
+/* Beide: exakt dieselbe schwebende Fläche (Rand, Weichzeichner, Schatten) */
+.tabbar,
+.ai-button {
+  border: var(--border-width) solid var(--color-floating-border);
+  border-radius: var(--radius-full);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: blur(var(--blur-floating)) saturate(1.6);
+  backdrop-filter: blur(var(--blur-floating)) saturate(1.6);
+  box-shadow: var(--shadow-floating);
+}
+
+/* Einzeln benannt, nicht der gemeinsame Rahmen: der würde sonst zur Grundlage für
+   backdrop-filter, und die Weichzeichnung der Seite dahinter fiele weg */
+.tabbar {
+  view-transition-name: tab-bar;
+  display: flex;
+  min-width: 0;
+  height: var(--size-tabbar);
+  padding: var(--space-1);
+}
+
+/* Icon mit 10px Rand = 44px Tippfläche. Reicht der Platz nicht (kleine Displays, lange Namen),
+   rücken die inaktiven Tabs zusammen, der aktive behält seinen vollen Namen. */
+.tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--size-control);
+  padding: 0 calc((var(--size-touch) - var(--size-icon-md)) / 2);
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  transition:
+    color var(--duration-medium) var(--easing-standard),
+    background-color var(--duration-medium) var(--easing-standard),
+    transform var(--duration-fast) var(--easing-standard);
+}
+
+.tab svg {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+.tab.active {
+  flex-shrink: 0;
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-text);
+}
+
+/* Name klappt seitlich auf: 0fr → 1fr lässt sich im Gegensatz zu width: auto animieren */
+.tab-label {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns var(--duration-medium) var(--easing-standard),
+    opacity var(--duration-medium) var(--easing-standard);
+}
+
+.tab.active .tab-label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+.tab-label > span {
+  min-width: 0;
+  overflow: hidden;
+  /* Abstand zum Icon; als Einzug, damit er eingeklappt keinen Platz belegt */
+  text-indent: var(--space-2);
+  white-space: nowrap;
+}
+
+.ai-button {
+  view-transition-name: ai-button;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-ai-button);
+  height: var(--size-ai-button);
+  transition: transform var(--duration-fast) var(--easing-standard);
+}
+
+/* Der Hai füllt den ganzen Kreis */
+.ai-mascot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-full);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab:active,
+  .ai-button:active,
+  .icon-button:is(.primary, .surface, .subtle):active {
+    transform: scale(0.94);
+  }
+}
+
+/* Sehr schmale Displays (320px): enger, damit „Einstellungen“ in die Kapsel passt */
+@media (width < 360px) {
+  .tab {
+    min-width: 0;
+    padding-inline: calc(var(--space-1) + var(--space-half));
+  }
+
+  .tab-label > span {
+    text-indent: var(--space-1);
+  }
+}
+
+/* ---------- Zum Aktualisieren ziehen (components/PullToRefresh) ---------- */
+/* Kreis oben in der Mitte; folgt dem Finger, dreht beim Laden */
+.pull-refresh {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) - var(--size-touch));
+  left: 50%;
+  z-index: var(--z-refresh);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, var(--pull, 0));
+}
+
+.pull-refresh.visible {
+  opacity: 1;
+}
+
+/* Zurückfedern nach dem Loslassen */
+.pull-refresh.settle {
+  transition:
+    transform var(--duration-medium) var(--easing-standard),
+    opacity var(--duration-medium) var(--easing-standard);
+}
+
+.pull-refresh-circle {
+  display: grid;
+  place-items: center;
+  width: var(--size-control);
+  height: var(--size-control);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-elevated);
+  color: var(--color-primary-text);
+  box-shadow: var(--shadow-floating);
+}
+
+.pull-refresh-arrow {
+  opacity: calc(0.3 + var(--pull-progress, 0) * 0.7);
+  transform: rotate(calc(var(--pull-progress, 0) * 180deg));
+}
+
+.pull-refresh-spin {
+  animation: pull-refresh-spin 0.8s linear infinite;
+}
+
+@keyframes pull-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pull-refresh-spin {
+    animation-duration: 2s;
+  }
+}

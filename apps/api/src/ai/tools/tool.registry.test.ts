@@ -110,6 +110,7 @@ describe('ToolRegistry', () => {
         date: 'morgen',
         start_time: null,
         duration_minutes: null,
+        location: null,
         due_date: null,
       }),
       ctx,
@@ -130,6 +131,7 @@ describe('ToolRegistry', () => {
         date: null,
         start_time: '14:00',
         duration_minutes: null,
+        location: null,
         due_date: null,
       }),
       ctx,
@@ -145,6 +147,7 @@ describe('ToolRegistry', () => {
         date: '2026-12-26',
         start_time: '14:00',
         duration_minutes: 120,
+        location: null,
         due_date: null,
       }),
       ctx,
@@ -154,7 +157,9 @@ describe('ToolRegistry', () => {
     expect(created).toEqual([
       expect.objectContaining({
         assigneeIds: ['u1'],
-        slots: [{ plannedDate: '2026-12-26', startMinute: 14 * 60, durationMinutes: 120 }],
+        slots: [
+          { plannedDate: '2026-12-26', startMinute: 14 * 60, durationMinutes: 120, location: null },
+        ],
       }),
     ]);
   });

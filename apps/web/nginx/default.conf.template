@@ -39,6 +39,15 @@ server {
   # Service Worker, Manifest und index.html nie cachen, damit Updates sofort ankommen
   location ~* ^/(sw\.js|workbox-.*\.js|manifest\.webmanifest|index\.html)$ {
     include /etc/nginx/snippets/security-headers.conf;
+    # nginx kennt die Endung .webmanifest nicht
+    default_type application/manifest+json;
+    add_header Cache-Control "no-cache";
+    try_files $uri =404;
+  }
+
+  # Icons: bei jedem Abruf prüfen, ob es ein neues gibt; fehlende nie als index.html beantworten
+  location ~* ^/(icons/.+|[^/]+\.(png|svg|ico))$ {
+    include /etc/nginx/snippets/security-headers.conf;
     add_header Cache-Control "no-cache";
     try_files $uri =404;
   }

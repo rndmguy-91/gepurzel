@@ -1,14 +1,11 @@
 import { useState } from 'react';
-import {
-  CaretRightIcon,
-  FolderSimplePlusIcon,
-  FoldersIcon,
-  PencilSimpleIcon,
-} from '@phosphor-icons/react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { FolderSimplePlusIcon, FoldersIcon, PencilSimpleIcon } from '@phosphor-icons/react';
+import { Navigate, useNavigate, useParams } from 'react-router';
 import { projectProgressLabel, type ProjectDto, type TodoDto } from '@gepurzel/shared';
 import { AvatarStack } from '../components/Avatar';
 import { EmptyState } from '../components/EmptyState';
+import { ActionRow, ListGroup, ListRow } from '../components/List';
+import { Section } from '../components/Section';
 import { useMembers, useProjects, useProjectTodos } from '../data/hooks';
 import { formatShortDate, fromIsoDate } from '../lib/dates';
 import { QuickAdd } from '../todos/QuickAdd';
@@ -32,7 +29,7 @@ function Progress({ project }: { project: ProjectDto }) {
       >
         <span style={{ width: `${Math.round(ratio * 100)}%` }} />
       </span>
-      <small>{projectProgressLabel(project)}</small>
+      <span>{projectProgressLabel(project)}</span>
     </span>
   );
 }
@@ -40,18 +37,21 @@ function Progress({ project }: { project: ProjectDto }) {
 function ProjectRow({ project }: { project: ProjectDto }) {
   const members = useMembers();
   return (
-    <Link to={project.id} className="list-row project-row">
-      <span className="color-dot" data-color={project.color ?? 'none'} aria-hidden />
-      <span className="project-row-text">
-        <strong>{project.name}</strong>
-        <Progress project={project} />
-        {project.targetDate && (
-          <small>Ziel {formatShortDate.format(fromIsoDate(project.targetDate))}</small>
-        )}
-      </span>
-      <AvatarStack personIds={project.memberIds} members={members.data} />
-      <CaretRightIcon className="icon-sm" aria-hidden />
-    </Link>
+    <ListRow
+      to={project.id}
+      leading={<span className="color-dot" data-color={project.color ?? 'none'} aria-hidden />}
+      leadingSize="dot"
+      label={project.name}
+      detail={
+        <>
+          <Progress project={project} />
+          {project.targetDate && (
+            <span>Ziel {formatShortDate.format(fromIsoDate(project.targetDate))}</span>
+          )}
+        </>
+      }
+      value={<AvatarStack personIds={project.memberIds} members={members.data} />}
+    />
   );
 }
 
@@ -76,31 +76,31 @@ export function ProjectsPage() {
       )}
 
       {active.length > 0 && (
-        <ul className="list">
+        <ListGroup as="ul">
           {active.map((p) => (
             <li key={p.id}>
               <ProjectRow project={p} />
             </li>
           ))}
-        </ul>
+        </ListGroup>
       )}
 
-      <button type="button" className="button secondary block" onClick={() => setCreating(true)}>
-        <FolderSimplePlusIcon className="icon-sm" aria-hidden />
-        Neues Projekt
-      </button>
+      <ListGroup>
+        <ActionRow icon={FolderSimplePlusIcon} onClick={() => setCreating(true)}>
+          Neues Projekt
+        </ActionRow>
+      </ListGroup>
 
       {archived.length > 0 && (
-        <section className="section">
-          <h2 className="section-title">Abgeschlossen</h2>
-          <ul className="list">
+        <Section title="Abgeschlossen">
+          <ListGroup as="ul">
             {archived.map((p) => (
               <li key={p.id}>
                 <ProjectRow project={p} />
               </li>
             ))}
-          </ul>
-        </section>
+          </ListGroup>
+        </Section>
       )}
 
       <ProjectSheet
@@ -159,28 +159,26 @@ export function ProjectPage() {
       </section>
 
       {open.length > 0 && (
-        <section className="section">
-          <h2 className="section-title">Offen</h2>
-          <ul className="list">
+        <Section title="Offen">
+          <ListGroup as="ul">
             {open.map((todo) => (
               <li key={todo.id}>
                 <TodoRow todo={todo} members={members.data} onOpen={setSheet} />
               </li>
             ))}
-          </ul>
-        </section>
+          </ListGroup>
+        </Section>
       )}
       {done.length > 0 && (
-        <section className="section">
-          <h2 className="section-title">Erledigt</h2>
-          <ul className="list">
+        <Section title="Erledigt">
+          <ListGroup as="ul">
             {done.map((todo) => (
               <li key={todo.id}>
                 <TodoRow todo={todo} members={members.data} onOpen={setSheet} />
               </li>
             ))}
-          </ul>
-        </section>
+          </ListGroup>
+        </Section>
       )}
 
       <QuickAdd defaults={{ projectId: project.id }} placeholder="Aufgabe im Projekt …" />

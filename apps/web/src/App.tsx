@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuthStatus, useMe } from './auth';
 import { AppShell } from './components/AppShell';
+import { Notice } from './components/Notice';
 import { HomePage } from './pages/HomePage';
 import { HouseholdIndex, HouseholdPage, MealPlanPage, RecipesPage } from './pages/HouseholdPage';
 import { LoginPage } from './pages/LoginPage';
@@ -39,8 +40,8 @@ export function App() {
   const status = useAuthStatus();
   const me = useMe();
 
-  // Farbschema der angemeldeten Person (null = Schwarz). Nur wenn der Stand bekannt ist,
-  // damit beim Laden nicht kurz auf Schwarz zurückgesetzt wird.
+  // Farbschema der angemeldeten Person (null = Standard). Nur wenn der Stand bekannt ist,
+  // damit beim Laden nicht kurz auf den Standard zurückgesetzt wird.
   const accent = me.data === undefined ? undefined : (me.data?.user.accentColor ?? null);
   useEffect(() => {
     if (accent !== undefined) applyAccent(accent);
@@ -52,7 +53,7 @@ export function App() {
   if (status.isError || me.isError) {
     return (
       <div className="center">
-        <p>Der Server ist gerade nicht erreichbar.</p>
+        <Notice tone="error">Der Server ist gerade nicht erreichbar.</Notice>
         <button className="button" onClick={() => window.location.reload()}>
           Erneut versuchen
         </button>

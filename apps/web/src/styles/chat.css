@@ -1,0 +1,256 @@
+/* KI-Chat (components/AiChat): voller Sheet, Nachrichten scrollen, die Eingabe bleibt unten */
+.sheet.chat-sheet {
+  overflow: hidden;
+}
+
+.chat-sheet .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+}
+
+html.keyboard-open .chat-sheet .sheet-body {
+  padding-bottom: var(--space-3);
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  /* Scrollposition steuert AiChat selbst */
+  overflow-anchor: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 100%;
+}
+
+/* ---------- Sprechblasen ---------- */
+.chat-bubble {
+  max-width: 85%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+}
+
+.chat-bubble p {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Eigene Nachricht rechts in der Primärfarbe */
+.chat-bubble.user {
+  align-self: flex-end;
+  border-bottom-right-radius: var(--radius-small);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* Antwort links: der Hai, daneben seine Sprechblase mit kleiner Spitze zu ihm */
+.chat-answer {
+  display: grid;
+  grid-template-columns: var(--size-chat-shark) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.chat-bubble.assistant {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: start;
+  gap: var(--space-3);
+  max-width: 100%;
+  background: var(--color-surface);
+}
+
+/* Mit angelegten Objekten: so breit wie möglich, damit die Zeilen Platz haben */
+.chat-bubble.assistant:has(.list-group) {
+  justify-self: stretch;
+}
+
+.chat-bubble.assistant::before {
+  content: '';
+  position: absolute;
+  bottom: calc(var(--size-chat-shark) * 0.32);
+  left: calc(-1 * var(--space-2) + 1px);
+  width: var(--space-2);
+  height: var(--space-3);
+  background: inherit;
+  clip-path: polygon(100% 0, 100% 100%, 0 58%);
+}
+
+/* ---------- Hai: gespiegelt, schaut nach rechts in seine Blase ---------- */
+.chat-shark {
+  width: var(--size-chat-shark);
+  height: var(--size-chat-shark);
+  transform: scaleX(-1);
+}
+
+.chat-shark-head {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 85%;
+}
+
+.chat-shark img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: opacity var(--duration-medium) var(--easing-standard);
+}
+
+.chat-shark img.resting {
+  opacity: 0;
+}
+
+/* ---------- Text ---------- */
+.chat-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.chat-bubble.error .chat-text {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.chat-bubble.error .chat-text > svg {
+  margin-top: var(--space-half);
+  color: var(--color-error);
+}
+
+.chat-bubble.error .chat-text > :not(svg) {
+  grid-column: 2;
+}
+
+.chat-text p {
+  white-space: normal;
+}
+
+.chat-text code {
+  padding: 0 var(--space-1);
+  border-radius: var(--space-1);
+  background: var(--color-surface-secondary);
+  font-size: 0.9em;
+}
+
+.chat-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.chat-item > span:first-child {
+  color: var(--color-text-secondary);
+}
+
+/* Blå-Sprache: noch nicht übersetzt, zarte Abstufung der Primärfarbe */
+.chat-blaa {
+  color: color-mix(in srgb, var(--color-primary-text) 58%, var(--color-surface));
+}
+
+.speaking .chat-word,
+.speaking .chat-blaa {
+  animation: chat-word-in 180ms ease-out;
+}
+
+@keyframes chat-word-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Angelegte und geänderte Objekte: die gemeinsamen Listenzeilen, getönt in der weißen Blase */
+.list-group.nested {
+  margin-inline: calc(-1 * var(--space-1));
+  border-radius: var(--radius-control);
+  background: var(--color-surface-secondary);
+}
+
+.reference-action {
+  display: block;
+  color: var(--color-primary-text);
+  font-weight: var(--font-weight-medium);
+}
+
+/* ---------- Leerer Chat, Hinweise, Anhänge ---------- */
+.chat-intro {
+  max-width: 30ch;
+  margin: auto;
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.chat-intro .ai-mascot {
+  width: var(--size-ai-mascot);
+  height: var(--size-ai-mascot);
+  margin: 0 auto var(--space-4);
+}
+
+.ai-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.ai-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.ai-attachments {
+  display: flex;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  overflow-x: auto;
+}
+
+.ai-attachments li {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ai-attachments img {
+  display: block;
+  width: var(--size-attachment);
+  height: var(--size-attachment);
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+
+.ai-attachments button {
+  position: absolute;
+  top: calc(-1 * var(--space-2));
+  right: calc(-1 * var(--space-2));
+  display: grid;
+  place-items: center;
+  width: var(--size-check);
+  height: var(--size-check);
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.ai-attachments button svg {
+  width: var(--size-icon-xs);
+  height: var(--size-icon-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speaking .chat-word,
+  .speaking .chat-blaa {
+    animation: none;
+  }
+}

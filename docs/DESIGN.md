@@ -1,58 +1,160 @@
-# Design
+# Designsystem
 
-gepurzel ist eine ruhige, ernsthafte Alltags-App. Das Design soll entlasten, nicht unterhalten.
+gepurzel ist eine ruhige, warme und erwachsene Alltags-App. Alle Seiten entstehen aus **einem**
+Designsystem; gestalterische Vorlage ist die Startseite. Dieses Dokument ist verbindlich, auch
+für neue Funktionen.
 
 ## Grundsätze
 
-- **Mobile first:** Zuerst wird alles für das iPhone gebaut. Tablet, Desktop und der große Touchscreen folgen später über `min-width`-Media-Queries.
-- **Schwarz-Weiß:** Vorerst nur Graustufen. Primär- und Sekundärfarbe sind als Tokens angelegt und zeigen noch auf Grau. Später ändert sich nur der Token.
-- **Keine bunten Icons oder Emojis** in der Oberfläche. Icons übernehmen immer die Textfarbe.
-- **Farbe nur, wo sie Information trägt:** Erinnerungen (z. B. Farbe der Mülltonne) und
-  Einkaufskategorien. Auch diese Farben sind Tokens (`--color-tag-*`, `--color-category-*`).
-- **Design Tokens statt fester Werte:** Komponenten verwenden ausschließlich Tokens.
+- **Warmes Graubeige als Grund, Weiß für Inhalte.** `#edece8` auf jeder Seite und in jedem
+  Sheet, nie von der Primärfarbe getönt. Inhalte stehen in weißen, abgerundeten Gruppen.
+- **Wenig:** keine Hintergrundbilder, Verläufe, Zierillustrationen, Karten in Karten, farbigen
+  Seitenstreifen, unnötigen Rahmen oder starken Schatten. Schatten haben nur schwebende Elemente.
+- **Farbe hat einen Grund:** Primärfarbe für Aktionen, Aktives und Symbole. Statusfarben nur bei
+  echter Bedeutung. Hervorhebung sonst über Schriftstärke und Größe.
+- **Mobile first**, ab 320px; Inhalte höchstens `--size-content-max` breit.
+- **Tokens statt Werte, Bausteine statt Eigenbau.**
 
-## Design Tokens
+## Aufbau des Codes
 
-Alle Tokens stehen in [`apps/web/src/styles/tokens.css`](../apps/web/src/styles/tokens.css).
+| Ort (`apps/web/src/`)   | Inhalt                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `styles/tokens.css`     | alle Design-Tokens, die einzige Stelle für Werte                              |
+| `styles/base.css`       | Grundlagen, Seite, Abschnitt, Karte, leerer Zustand, Hinweis                  |
+| `styles/controls.css`   | Knöpfe, Chips, Umschalter, Checkbox, Schalter, Eingaben, Avatare, Farbauswahl |
+| `styles/lists.css`      | Listengruppe und Zeile, Formularzeilen, Menü, Aufklappen                      |
+| `styles/navigation.css` | Kopfleiste, Chip-Reihe, Navigation unten, Ziehen zum Aktualisieren            |
+| `styles/sheets.css`     | Sheet, Kopfzeile, Detailseiten, Kalenderkachel                                |
+| `styles/calendar.css`   | Kalender                                                                      |
+| `styles/areas.css`      | Eigenheiten einzelner Bereiche (Erinnerungskarten, Einkaufskacheln, Projekt)  |
+| `styles/chat.css`       | KI-Chat                                                                       |
+| `components/`           | Bausteine (siehe unten)                                                       |
+| `lib/theme.ts`          | Ableitung der Akzentfarben aus der persönlichen Primärfarbe                   |
 
-| Gruppe           | Beispiele                                                                                   | Zweck                                    |
-| ---------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Grundpalette     | `--gray-50` … `--gray-900`, `--white`, `--black`                                            | nur innerhalb von `tokens.css` verwenden |
-| Farben           | `--color-bg`, `--color-surface`, `--color-text`, `--color-text-muted`, `--color-border`     | Flächen und Text                         |
-| Marke            | `--color-primary`, `--color-on-primary`, `--color-secondary`, `--color-on-secondary`        | Buttons, Hervorhebungen                  |
-| Schrift          | `--font-family`, `--font-size-xs` … `--font-size-3xl`, `--font-weight-*`, `--line-height-*` | Typografie                               |
-| Laufweite        | `--tracking-heading` (−0.05em, entspricht −50 in Figma/Adobe)                               | engere Überschriften                     |
-| Abstände         | `--space-1` … `--space-12` (4px-Raster)                                                     | Grundwerte                               |
-| Innenabstände    | `--padding-page-x`, `--padding-card`, `--padding-row-*`, `--padding-control-*`              | Polsterung                               |
-| Zwischenabstände | `--gap-xs` … `--gap-lg`, `--gap-section`                                                    | `gap` in Flex und Grid                   |
-| Radien           | `--radius-sm` … `--radius-xl`, `--radius-card`, `--radius-control`                          | Ecken                                    |
-| Größen           | `--size-touch` (44px), `--size-icon-*`, `--size-tabbar`, `--size-content-max`               | Tippflächen, Icons, Layout               |
-| Kalender         | `--calendar-hour-height`, `--color-event-single-*`, `--color-event-shared-*`, `--color-now` | Tagesansicht                             |
+## Design-Tokens
 
-Regel: In Komponenten nur semantische Tokens verwenden (`--color-*`, `--padding-*`, `--gap-*`, `--radius-card` …), nie `--gray-*` oder feste Werte.
+| Gruppe   | Tokens                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------ |
+| Flächen  | `--color-background`, `--color-surface`, `--color-surface-secondary`, `--color-surface-elevated`, `-overlay` |
+| Text     | `--color-text-primary`, `-secondary`, `-tertiary`, `-placeholder`, `-disabled`                               |
+| Akzent   | `--color-primary`, `-hover`, `-pressed`, `-text`, `-subtle`, `-muted`, `--color-on-primary`                  |
+| Linien   | `--color-divider` (zwischen Zeilen), `--color-border` (leere Bedienelemente)                                 |
+| Status   | `--color-success`, `-warning`, `-error`, `-destructive`, `-info`                                             |
+| Schrift  | `--font-size-micro` … `-2xl`, `--font-weight-medium`, `-semibold`, `--line-height-*`, `--tracking-*`         |
+| Abstände | `--space-*` (4px-Raster) und mit Bedeutung: `--page-padding-*`, `--section-gap`, `--heading-gap`, …          |
+| Radien   | `--radius-small`, `-control`, `-card`, `-sheet`, `-full`                                                     |
+| Schatten | `--shadow-raised`, `-floating`, `-menu`, `-sheet`                                                            |
+| Größen   | `--size-touch` (44px), `--size-row` (54px), `--size-control` (36px), `--size-icon-*`, `--size-avatar-*` …    |
+| Bewegung | `--duration-*`, `--easing-*`                                                                                 |
+| Ebenen   | `--z-*`                                                                                                      |
+
+Gibt es ein Token mit Bedeutung (`--list-item-padding-inline`), wird dieses benutzt, nicht der
+Grundwert (`--space-4`). `styles/tokens.css` ändern heißt: überall ändern.
 
 ## Schrift
 
-**Google Sans** (Variable Font, Gewichte 400–700) über `@fontsource-variable/google-sans`. Die Schrift wird mit der App ausgeliefert. Es gehen keine Anfragen an Google-Server, das ist datenschutzfreundlich und funktioniert offline.
+**Google Sans** (Variable Font, 400–700) über `@fontsource-variable/google-sans`, mit der App
+ausgeliefert: keine Anfragen an Google-Server, funktioniert offline.
 
-Überschriften (`h1`–`h3`, Wortmarke) nutzen `--tracking-heading`.
+| Verwendung                               | Größe | Stärke         |
+| ---------------------------------------- | ----- | -------------- |
+| Seitentitel                              | 28px  | 600            |
+| Titel eines Eintrags                     | 22px  | 600            |
+| Abschnitt (außerhalb der weißen Gruppe)  | 18px  | 600            |
+| Zeile, Fließtext, Eingabe                | 16px  | 400, aktiv 600 |
+| Zweitzeile, Chips, Navigation            | 13px  | 400 / 600      |
+| Gruppenüberschrift in Formularen, Badges | 12px  | 600            |
+
+Eingaben nie unter 16px, sonst zoomt iOS hinein. Überschriften nutzen `--tracking-heading`.
+
+## Listen
+
+**Jede Liste der App benutzt dieselbe Grundlage** (`components/List.tsx`, `styles/lists.css`):
+eine weiße Gruppe, Trennlinien erst ab dem Text, keine äußeren Linien. Eine Zeile hat vorne
+(Checkbox, Symbol, Avatar), Inhalt (Zeit, Titel, Zweitzeile) und hinten (Wert, Personen, Knopf, Pfeil).
+
+| Baustein    | Wofür                                                                      |
+| ----------- | -------------------------------------------------------------------------- |
+| `ListGroup` | die weiße Gruppe                                                           |
+| `ListRow`   | Eintrag; als Link, Knopf oder ruhende Zeile, mit eigener Checkbox/Aktionen |
+| `ActionRow` | Aktion am Ende einer Gruppe („Termin hinzufügen“, „Löschen“)               |
+| `SwitchRow` | Schalter                                                                   |
+| `OptionRow` | Auswahl mit Haken                                                          |
+| `FormRow`   | Beschriftung links, Bedienelement rechts                                   |
+| `Field`     | Texteingabe mit kleiner Bezeichnung                                        |
+| `FormGroup` | Gruppe mit kleiner grauer Überschrift (Sheets)                             |
+
+Zustände (gedrückt, gewählt, aktiv, erledigt, gesperrt, überfällig, lädt) sind Klassen bzw.
+Eigenschaften dieser Bausteine. Tippflächen sind mindestens 44px groß, auch wenn das Symbol
+kleiner ist.
+
+## Weitere Bausteine
+
+- **Seite:** `PageHeader` oder `PageToolbar`, dann `Section` (Überschrift mit optionaler
+  `SectionAction` rechts) mit einer Gruppe. Leer: `EmptyState`. Meldungen: `Notice`, `FormError`.
+- **Sheets:** `Sheet` mit `EntryHeader`; Detailseiten über `PageStack`, Aufklappen über `Collapse`.
+- **Bedienung:** `AddButton` (das Plus), `Menu`, `ChipNav`, `Composer`, `TimeInput`, `DateInput`.
+- **Personen:** `Avatar`, `AvatarStack`, `PeopleOptions`.
+- **Farben wählen:** `ColorSwatches`.
+
+## Neue Funktionen gestalten
+
+1. Erst nach einem vorhandenen Baustein suchen und ihn benutzen.
+2. Reicht er nicht, ihn erweitern, statt daneben einen zweiten zu bauen.
+3. Nur Tokens verwenden. Fehlt eines, in `tokens.css` mit Bedeutung ergänzen.
+4. Keine Inline-Styles und keine lokalen Farben, Radien oder Schatten. Erlaubt sind berechnete
+   Werte (Position im Kalender, Fortschritt) über Custom Properties.
+5. Bei 320px und 375px, mit gelber und schwarzer Primärfarbe und langen Wörtern ansehen.
+
+## Bewusste Ausnahmen
+
+- Farben der Mülltonnen und Projekte (`--color-tag-*`) und Einkaufskategorien
+  (`--color-category-*`): Die Farbe ist hier die Information. Kategorien zeigen sie nur als
+  kleinen Kreis.
+- Das Farbrad im Profil zeigt einen Regenbogen (`.accent-custom`).
+- Im Kalender sind Häkchen (18px) und Schrift kleiner als sonst, weil der Platz die Uhrzeit abbildet.
+- Einzelne Breiten ohne Token: Erinnerungskarten, Mengenfeld im Einkauf.
+- Platzhalter und Pfeile (`--color-text-tertiary`) haben auf Weiß rund 3,6:1, also weniger als Text.
+- Kein dunkles Farbschema. Es ließe sich in `tokens.css` und `lib/theme.ts` ergänzen.
 
 ## Icons
 
 **Phosphor Icons** (`@phosphor-icons/react`):
 
-- Linien-Icons, die per `currentColor` die Textfarbe übernehmen und damit über Tokens einfärbbar sind.
-- Mehrere Strichstärken. Die Tab-Leiste nutzt `regular` für inaktive und `fill` für den aktiven Tab.
-- Importiert werden die Namen mit `Icon`-Endung, z. B. `HouseIcon`. Die Namen ohne Endung sind veraltet.
-- Die Größe kommt aus CSS (`.icon-sm`, `.icon-md`, `.icon-lg` bzw. `--size-icon-*`), nicht aus der `size`-Prop.
-- Artikel im Einkauf bekommen ebenfalls Phosphor-Icons (rund 50 Lebensmittel und Drogerieartikel,
-  `apps/web/src/shopping/articleIcons.ts`). Ohne passendes Icon steht der Anfangsbuchstabe da.
-  Andere Bibliotheken mit mehr Lebensmitteln (Lucide, Tabler) haben einen anderen Strich und
-  werden bewusst nicht gemischt.
+- Linien-Icons, die per `currentColor` die Farbe übernehmen. Der aktive Tab nutzt `fill`.
+- Importiert werden die Namen mit `Icon`-Endung, z. B. `HouseIcon`.
+- Die Größe kommt aus CSS (`.icon-xs` … `.icon-lg`), nicht aus der `size`-Prop.
+- Artikel im Einkauf bekommen ebenfalls Phosphor-Icons (`shopping/articleIcons.ts`), sonst den
+  Anfangsbuchstaben. Andere Bibliotheken werden nicht gemischt.
+- Farbig sind nur der Hai und die selbst gewählten Emojis der Personen.
+
+## App-Icon
+
+Der Hai „Bla“ steht für die App nach außen: Homescreen, installierte App, Browser-Tab.
+
+- Vorlage ist `apps/web/public/icons/bla.svg`: fester Hintergrund `#edece8`, unabhängig von der
+  Primärfarbe, eckig (das Gerät rundet selbst), ohne Rahmen, Schatten oder Schrift. Der Anschnitt
+  rechts und unten ist gewollt.
+- Die PNGs in `public/icons/` und `public/apple-touch-icon.png` sind fertig exportiert und werden
+  nicht erzeugt. `bla-maskable-*` ist nur für `purpose: 'maskable'` (Android) gedacht.
+- Eingetragen sind sie an genau zwei Stellen: Manifest in `vite.config.ts`, Links in `index.html`.
+- Bei einem neuen Bild den Dateinamen ändern oder `?v=` erhöhen, sonst behalten Geräte das alte.
+- Der Hai in der App (`public/ki-hai.svg`, `ki-hai-spricht.svg`) ist davon unabhängig.
 
 ## Navigation
 
-Unten eine feste Tab-Leiste (`apps/web/src/components/TabBar.tsx`) mit fünf Bereichen:
+Unten schwebt auf jeder Seite dieselbe Navigation (`FloatingNav` in
+`apps/web/src/components/TabBar.tsx`, eingebunden in `AppShell`): links eine Kapsel mit den vier
+Bereichen, rechts der runde KI-Button.
+
+- Nur der aktive Tab zeigt neben dem Icon seinen Namen, auf Pastell (`--color-primary-subtle`).
+  Die anderen zeigen nur das Icon; ihr Name steht im `aria-label`.
+- Die Kapsel ist leicht durchscheinend mit Weichzeichnung (`--color-floating`,
+  `--blur-floating`). Zwischen Kapsel und KI-Button bleibt der Inhalt sichtbar und bedienbar.
+- `--size-navigation` ist der Platz, den die Navigation unten samt Home-Indikator belegt. Alles, was
+  darüber sitzt oder Platz lassen muss, rechnet damit.
+- Wird es eng (320px), rücken die inaktiven Tabs zusammen; der aktive Name bleibt ganz lesbar.
+- Bei offener Tastatur ist die Navigation ausgeblendet (`lib/useKeyboardInset.ts`).
 
 | Tab           | Route                                                                | Inhalt                                         |
 | ------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
@@ -65,10 +167,10 @@ Alte Adressen (`/kalender`, `/todos`, `/essen/…`, `/mehr/…`) leiten auf die 
 
 Wunschliste und Freizeit kommen später als weitere Bereiche dazu.
 
-Die **KI-Leiste** (`components/AiBar.tsx`) gibt es nur auf Heute: schmal und schwebend über
-der Tab-Leiste (bei offener Tastatur direkt über der Tastatur, `lib/useKeyboardInset.ts`), mit Plus für Bilder, Textfeld und Mikrofon (Web Speech API, braucht HTTPS).
-Neue Einträge legt man mit dem **runden schwarzen Plus** oben rechts an (Planung, Haushalt). Es ist überall derselbe Knopf (`.fab`), so hoch wie die Chips (`--size-fab` =
-`--size-chip`, 36px) mit dem Plus mittig. Bei Haushalt öffnet es ein Menü: neue Einkaufsliste,
+Der **KI-Button** (der Hai aus `public/ki-hai.svg` auf Weiß, `--size-ai-button`) öffnet auf jeder Seite den KI-Chat
+(`components/AiChat.tsx`) mit Plus für Bilder, Textfeld und Mikrofon (Web Speech API, braucht
+HTTPS). Der Chat liegt im App-Rahmen: Die Seite darunter bleibt samt Scrollposition stehen.
+Neue Einträge legt man mit dem **runden Plus** oben rechts an (Planung, Haushalt). Es ist überall derselbe Knopf (`AddButton`), so hoch wie die Chips (`--size-control`, 36px) mit dem Plus mittig. Bei Haushalt öffnet es ein Menü: neue Einkaufsliste,
 neues Rezept und Wochenplan (die beiden letzten noch ausgegraut, „Kommt bald“). In Planung
 gibt es nur **ein** Plus für alles; es öffnet direkt den gemeinsamen Dialog (siehe unten).
 Formulare öffnen sich als Bottom Sheet (`components/Sheet.tsx`).
@@ -84,17 +186,17 @@ Zeile. Das ist der feste Baustein für jede weitere Seite dieser Art:
   - Oberste Ebene: vorne das Icon des Bereichs, ohne Rahmen, gefüllt und so groß wie der
     aktive Tab unten; danach alle Bereiche als Chips.
   - Nach dem Antippen: statt des Icons ein Zurück-Chip, daneben der gewählte Bereich
-    (schwarz) und rechts dessen Unterbereiche (z. B. Haushalt › Einkaufen › Party). Zurück geht
+    (Primärfarbe auf Pastell) und rechts dessen Unterbereiche (z. B. Haushalt › Einkaufen › Party). Zurück geht
     genau eine Ebene hoch.
   - Die Reihe scrollt seitlich und blendet rechts weich aus, solange dort noch Chips
     verborgen sind.
 - **Rechts ein fester Knopf** (`action`), meist das Plus mit Menü. Er scrollt nicht mit.
 - **Flache Variante** (`flat`, bei Planung): Icon und alle Bereiche bleiben stehen, der
-  aktive ist schwarz; erst tiefere Ebenen (ein Projekt) zeigen den Zurück-Chip.
+  aktive ist hervorgehoben; erst tiefere Ebenen (ein Projekt) zeigen den Zurück-Chip.
 - Der Tab öffnet die zuletzt genutzte Unterseite wieder (Planung beim ersten Mal: Kalender).
 - Auf Tablet und Desktop werden daraus später Einträge in einer Seitenleiste.
 
-Seitenüberschriften beginnen `--padding-page-top` (24px) unter der Statusleiste: Installierte
+Seitenüberschriften beginnen `--page-padding-top` (24px) unter der Statusleiste: Installierte
 Web-Apps legen ab iOS 26 dort eine Unschärfe über den Inhalt, die sich aus der Web-App
 heraus nicht abschalten lässt.
 
@@ -106,9 +208,10 @@ Die Startseite folgt der Tagesplanung. Welche Aufgabe wo steht, entscheidet gena
 Funktion (`homeAgenda` in `packages/shared/src/agenda.ts`); jede Aufgabe steht nur einmal.
 
 1. **Erinnerungen:** farbige Karten, waagerecht scrollbar (Aufgaben mit „Wichtige Erinnerung“).
-2. **Tagesablauf:** heutige Termine und Aufgaben mit Uhrzeit, chronologisch. Aufgaben haben
-   ein Häkchen, Termine ein Kalender-Symbol. Was gerade läuft, steht mit „jetzt“ und
-   schwarzem Balken. Vergangene Termine verschwinden; offene Aufgaben bleiben, auch wenn
+2. **Tagesablauf:** heutige Termine und Aufgaben mit Uhrzeit, chronologisch. Je Eintrag oben
+   die Zeitspanne („12:00–13:00 Uhr“), darunter ganz links das Häkchen und der Text. Aufgaben haben
+   ein Häkchen, Termine ein Kalender-Symbol. Was gerade läuft, steht halbfett
+   mit „Jetzt“. Vergangene Termine verschwinden; offene Aufgaben bleiben, auch wenn
    ihr Zeitraum vorbei ist (als „verpasst“, mit Schnellaktionen).
 3. **Heute noch zu erledigen:** heute eingeplant ohne Uhrzeit, heute fällig, verpasste
    Planung und Überfälliges. **Überfällig** (Fälligkeit überschritten) steht kräftig mit
@@ -121,32 +224,48 @@ Personen werden überall über ihre Avatare gezeigt (`AvatarStack`; keine Zuordn
 
 ## Planung: Kalender, Aufgaben, Projekte
 
-**Ein Dialog für neue Einträge** (`todos/TodoSheet.tsx`, Titel „Neuer Eintrag“) mit zwei
-Kästen (`components/ToggleBox.tsx`): links der Schalter, daneben Titel und Zusammenfassung,
-rechts der Pfeil zum Auf- und Zuklappen (weich animiert, ohne bei „Bewegung reduzieren“).
+**Ein Dialog zum Anlegen und Bearbeiten** (`todos/TodoSheet.tsx`). Ein Eintrag besteht aus
+gemeinsamen Angaben, beliebig vielen Terminen und optional einer Aufgabe; alles ist
+kombinierbar. Die Unterzeile im Kopf (`todos/entryKind.ts`) nennt, was er gerade ist:
 
-| Schalter         | Ergebnis                                                      |
-| ---------------- | ------------------------------------------------------------- |
-| nur Aufgabe      | Aufgabe ohne Planung (Aufgaben, nicht im Kalender)            |
-| Aufgabe + Termin | eingeplante Aufgabe, zu jedem Termin im Kalender, mit Häkchen |
-| nur Termin       | reine Termine ohne Häkchen (einer je Termin-Abschnitt)        |
+| Inhalt            | Unterzeile             | Gespeichert als                               |
+| ----------------- | ---------------------- | --------------------------------------------- |
+| Aufgabe           | Aufgabe                | Aufgabe ohne Planung                          |
+| Aufgabe + Termine | Aufgabe mit 3 Terminen | **eine** Aufgabe, zu jedem Termin im Kalender |
+| Termine           | Termin / 2 Termine     | gemeinsamer Eintrag (`groupId`), ohne Häkchen |
+| nur Erinnerung    | Erinnerung             | eigenständige Erinnerung, Text = Titel        |
 
-**Termin** (`todos/SchedulePicker.tsx`): je Termin die Felder Datum, Beginn und Ende (gleich
-gestaltet), darunter die Dauer als Schnellwahl (15 Min., 30 Min., 1 Std., 2 Std.) und
-„Ganztägig“ (an = am Tag ohne Uhrzeit). Darunter, unter einer Trennlinie bis zum Rand,
-„Weiteren Termin hinzufügen“: hängt einen Abschnitt an (einen Tag nach dem letzten, gleiche
-Zeit); ab zwei Terminen hat jeder ein ✕. Ein reiner Termin braucht kein „Wer?“: sichtbar ist
-er im ganzen Haushalt, zugeordnet der Person, die ihn anlegt. **Aufgabe**: Für wen?, Projekt. Darunter
-die Notiz. Fälligkeit, Erinnerung und die Zuordnung zu einem Termin zeigt der Dialog nicht
-mehr; beim Bearbeiten bleiben sie erhalten. Voreinstellung: im Kalender nur „Termin“, sonst
-„Aufgabe“. Derselbe Termin-Kasten steht im „Einplanen“-Sheet einer Aufgabenzeile. Sheets
-scrollen nie seitlich; beim Öffnen hat der Sheet selbst den Fokus, nicht das ✕.
+- **Allgemeines:** eine Karte mit Titel, Notiz und „Für wen?“. Gilt für den ganzen Eintrag und
+  wird immer gespeichert (Zuständige, Beteiligte bzw. Personen der Erinnerung). Im Kalender ist
+  die anlegende Person vorausgewählt, sonst „Alle“. Sichtbar ist alles im ganzen Haushalt.
+- **Termine** (`SlotRows` in `todos/SchedulePicker.tsx`): eine Karte, je Termin eine Zeile mit
+  Kalenderkachel, Tag und Zeit, darunter Ort und Erinnerung. Zeitlich sortiert, am Ende „Termin
+  hinzufügen“. Ohne Termin zusätzlich „Nur erinnern“; so eine Erinnerung bleibt als eigene
+  Zeile stehen, wenn später ein Termin dazukommt.
+- **Termin im Detail** (`SlotDetail`): Datum, Ganztägig, Beginn, Ende (mit Tag), Dauer; darunter
+  Ort und Erinnerung nur für diesen Termin; zuletzt „Termin entfernen“.
+- **Aufgabe:** Schalter „Als Aufgabe“, darunter aufklappend das Projekt. Die Gruppe steht ganz
+  unten, damit sich beim Umschalten darüber nichts bewegt. Das gewählte Projekt bleibt im
+  Entwurf, auch wenn der Schalter zwischendurch aus ist. Bei einer gespeicherten Aufgabe steht
+  hier auch „Als erledigt markieren“.
+- **Löschen:** ein Knopf ganz unten für jeden gespeicherten Eintrag, in der Primärfarbe, mit
+  Nachfrage.
+- **Detailansichten** sind Seiten im selben Sheet (`components/PageStack.tsx`), nie ein zweites
+  Fenster. Haken und „Zurück“ behalten Änderungen im Entwurf (nur ein unberührter neuer Termin
+  verschwindet bei „Zurück“); gespeichert wird mit dem Haken der Hauptansicht, ✕ verwirft.
+- Termine eines Eintrags ohne Aufgabe speichert `PUT /events/entry` gemeinsam: Titel, Notiz und
+  Personen für alle, fehlende Termine werden entfernt. Die Checkliste gilt für den Eintrag.
+- „Einplanen“ in der Aufgabenliste nutzt dieselben Bausteine.
+- Eine Fälligkeit zeigt der Dialog nicht; sie bleibt erhalten.
+- Personen stehen nur als überlappende Avatare in der Zeile (`AvatarStack`, höchstens drei,
+  dann „+2“), mit Namen in der Auswahl. Dieselbe Komponente zeigt sie in Aufgaben, Terminen,
+  Projekten und auf der Startseite.
 
 **Voreinstellungen je Ort**, alle änderbar: im Kalender der gezeigte Tag (in Tagesansichten
 mit der nächsten freien Zeit), Tippen auf eine freie Uhrzeit übernimmt Tag und Zeit, in den
 Aufgaben kein Termin, in einem Projekt das Projekt.
 
-**Kalender:** Aufgaben sind hell mit gestricheltem Rand und eigenem Häkchen, Termine gefüllt.
+**Kalender:** Aufgaben sind weiß mit feinem Rand und eigenem Häkchen, Termine gefüllt.
 Aufgaben ziehen (Handy: kurz halten, dann ziehen; Maus: direkt; nur der gezogene Termin ändert sich), Griff unten ändert die
 Dauer, Raster 15 Minuten. Erledigte bleiben sichtbar, blass und durchgestrichen.
 
@@ -174,7 +293,7 @@ sechste („…“, „n weitere“) öffnet die Liste. Gezeigt wird die zuletzt
 ## Einstellungen
 
 - **Oben das Profil statt einer Überschrift:** runder Avatar (`components/Avatar.tsx`,
-  `--size-avatar` 44px, in Listen `--size-avatar-sm` 32px), daneben Name und darunter die
+  `--size-avatar-md` 44px, in Listen `--size-avatar-sm` 32px), daneben Name und darunter die
   E-Mail. Im Avatar steht das selbst gewählte Emoji (`users.emoji`), sonst die Initialen.
 - **Profil** (Antippen des Avatars): Name und E-Mail ändern, **Mein Emoji**, Passwort ändern
   (andere Geräte werden dabei abgemeldet). Ganz unten – und nur hier – **Abmelden**.
@@ -195,7 +314,7 @@ lässt sich nicht löschen; ein neuer Haushalt startet mit „Einkaufsliste“.
 In einer Liste:
 
 Schnell wie in Bring: tippen, Enter, weitertippen. Die Eingabe liegt fest unten im Stil der
-KI-Leiste; Vorschläge und Mengen erscheinen darüber. Die Tastatur bleibt offen, auch beim
+KI-Eingabe; Vorschläge und Mengen erscheinen darüber. Die Tastatur bleibt offen, auch beim
 Antippen von Vorschlägen und Mengen. Enter bei einem halben Wort („Gurk“) nimmt den ersten
 Vorschlag.
 
@@ -250,8 +369,8 @@ Tagesansicht:
 
 - Zeitachse 0–24 Uhr, die Seite scrollt senkrecht. Beim Öffnen springt sie zur aktuellen Uhrzeit.
 - Eine Spalte pro Person, die eigene zuerst.
-- **Einzeltermine:** heller Block mit schwarzem Markierungsstreifen in der Spalte der Person.
-- **Gemeinsame Termine:** schwarzer Block, der sich über die Spalten aller Beteiligten erstreckt.
+- **Einzeltermine:** Pastellfläche in der Spalte der Person.
+- **Gemeinsame Termine:** kräftigere Fläche (`--color-event-shared`), die sich über die Spalten aller Beteiligten erstreckt.
 - Eine Linie zeigt die aktuelle Uhrzeit.
 - Die Positionen berechnet `apps/web/src/calendar/layout.ts`, mit Tests.
 - Woche und Monat zeigen bis zu drei Einträge pro Tag, das Jahr zwölf Mini-Monate.
@@ -261,7 +380,7 @@ Tagesansicht:
 
 Schnelles Anlegen sieht überall gleich aus und funktioniert gleich: Einkaufsliste, Aufgaben,
 Aufgaben im Projekt. Die Leiste sitzt fest über der Tab-Leiste (bei offener Tastatur direkt
-darüber), im Stil der KI-Leiste mit ✕ zum Leeren und Pfeil zum Hinzufügen. Enter legt an,
+darüber), im Stil der KI-Eingabe mit ✕ zum Leeren und Pfeil zum Hinzufügen. Enter legt an,
 das Feld leert sich sofort und die Tastatur bleibt offen. Vorschläge stehen in einem Bereich
 darüber (`panel`). Die Seite braucht `has-composer`, damit unten nichts verdeckt wird.
 In einem Formular (Aufgaben im Termin) gibt es dieselbe Leiste an Ort und Stelle (`inline`);
@@ -299,24 +418,24 @@ Passwörter behalten ihre Angaben, damit der Passwortmanager funktioniert.
 
 ## Persönliche Primärfarbe (`lib/theme.ts`, Einstellungen › Profil › Meine Farbe)
 
-Jede Person wählt eine Primärfarbe: 8 Vorschläge (Schwarz ist Standard) oder das Farbrad.
+Jede Person wählt eine Primärfarbe: 8 Vorschläge (Petrol `#137b7c` ist Standard) oder das Farbrad.
 Gespeichert wird sie im Konto (`users.accentColor`, #rrggbb). Daraus berechnet die App:
 
 - `--color-primary`: Plus-Knöpfe, Buttons, Schalter, Häkchen, Fortschritt, heute im Kalender
 - `--color-on-primary`: Weiß oder fast Schwarz, je nachdem, was auf der Farbe lesbar ist
-- `--color-primary-soft`: Pastellton (14 % Farbe in Weiß) für Hintergründe
-- `--color-primary-ink`: Primärfarbe als Schrift/Icon auf Weiß und Pastell, notfalls
+- `--color-primary-subtle`: Pastellton (12 % Farbe in Weiß) für aktive Flächen; `--color-primary-muted` kräftiger
+- `--color-primary-text`: Primärfarbe als Schrift/Icon auf Weiß und Pastell, notfalls
   abgedunkelt (mind. 4.5:1), damit z. B. Gelb lesbar bleibt
 
 Prinzip: Aktives als Fläche in Primärfarbe (Plus, Button) oder als Primärfarbe auf Pastell mit
 Rand in Primärfarbe (gewählte Chips, Datums-Chips, Ansichts-Umschalter, gewähltes Emoji,
 gewählter Menüeintrag). Aktiver Tab unten und das Bereichs-Icon in der Chip-Reihe in
-`--color-primary-ink`. Zweitrangige Buttons und runde Zweit-Knöpfe: Pastell mit Primärschrift.
+`--color-primary-text`. Zweitrangige Buttons und runde Zweit-Knöpfe: Pastell mit Primärschrift.
 Termine einer Person haben Pastell als Hintergrund. Informationsfarben (Mülltonnen,
 Kategorien) bleiben davon unberührt. Die zuletzt bekannte Farbe liegt im localStorage und wird
 vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
 
-## Erinnerungen (`components/ReminderEditor.tsx`, `components/ReminderBox.tsx`)
+## Erinnerungen (`components/ReminderPages.tsx`, `components/ReminderEditor.tsx`)
 
 - Erinnerungen sind ein eigenes Konzept (Tabelle `reminders`): zu einem Termin, zu einer
   Aufgabe (optional zu einem bestimmten ihrer Termine) oder eigenständig. Mehrere je Eintrag.
@@ -324,12 +443,11 @@ vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
   **absolut** (fester Tag, optional Uhrzeit) bleibt. Ohne Uhrzeit gilt der ganze Tag.
 - Der Zeitpunkt wird gespeichert (`fireAt`) und bei jeder Änderung am Bezug neu berechnet –
   Grundlage für spätere Push-Benachrichtigungen (`notifiedAt`).
-- Im Dialog „Neuer Eintrag“ ist „Erinnerung“ ein eigener Kasten mit Schalter, wie „Termin“
-  und „Aufgabe“ (`components/ReminderBox.tsx`), frei kombinierbar: mit Termin bezieht sie sich
-  auf ihn (bei mehreren: „Für jeden Termin“ oder nur einen), ohne Termin gilt ein fester Tag,
-  allein ist es eine eigenständige Erinnerung (Text = Titel).
-- Eine Auswahl wie in üblichen Kalendern; bei ganztägigen Einträgen nur Tage (mit optionaler
-  Uhrzeit). Derselbe `ReminderEditor` im Dialog und beim Import.
+- Im Dialog hat jeder Termin seine eigenen Erinnerungen, in seiner Detailansicht: „Keine“,
+  Voreinstellungen wie in üblichen Kalendern oder „Datum und Uhrzeit“. Ohne Termin gibt es
+  „Nur erinnern“ mit festem Tag und Uhrzeit.
+- Bei ganztägigen Einträgen nur Tage, mit Uhrzeit oder „Ganzer Tag“. Beim Import und in der
+  einzelnen Erinnerung steht dieselbe Auswahl kompakt als `ReminderEditor`.
 - Startseite: fällige Erinnerungen aus allen Quellen oben als Karten (`activeReminders`).
   Antippen öffnet Termin, Aufgabe bzw. Erinnerung – die Karte bleibt. Nur Aufgaben haben ein
   Häkchen: es erledigt die Aufgabe, die Karte bleibt abgehakt stehen. Karten gehen von selbst,
@@ -352,24 +470,51 @@ vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
 
 ## Termine bearbeiten
 
-- Ein bestehender Termin öffnet sich in derselben Maske wie „Neuer Eintrag“, nur mit
-  „Speichern“: „Termin“ bleibt an, darunter Erinnerungen und die Checkliste des Termins.
-  „Aufgabe“ einschalten macht aus dem Termin eine abhakbare Aufgabe (der Termin entfällt).
+- Ein bestehender Termin öffnet sich in derselben Maske, darunter seine Checkliste. „Als
+  Aufgabe“ macht ihn zu einer abhakbaren Aufgabe (der Termin entfällt). Nimmt man seinen
+  letzten Termin weg, geht er nur als Aufgabe weiter oder wird gelöscht.
 - Ganztägige Termine stehen nicht im Tagesablauf der Startseite; woran zu denken ist (z. B.
   Mülltonne), zeigen die Erinnerungen oben.
 
 ## Feste Kopfleiste
 
 - Die erste Zeile jeder Seite (Bereichs-Icon, Chips, Plus; `PageToolbar`) bleibt beim
-  Scrollen oben stehen – mit weißem Hintergrund bis unter die Statusleiste und einem weichen
+  Scrollen oben stehen – mit dem Seitenhintergrund bis unter die Statusleiste und einem weichen
   Übergang darunter (`--size-header-fade`). Im Kalender gilt dasselbe für den Kalenderkopf.
 
 ## Sheets und KI-Chat
 
+- Jeder Sheet öffnet sich ganz bis nach oben (`--size-sheet`), egal wie viel darin steht;
+  darüber bleibt ein schmaler Streifen der Seite sichtbar.
 - Jeder Sheet (`components/Sheet`) hat oben einen Griff. Steht der Inhalt ganz oben, schließt
   ein Zug nach unten den Sheet (`useSheetDrag`); kurze Züge federn zurück, Eingabefelder und
   seitliche Gesten bleiben unberührt.
-- KI: Die Leiste auf der Startseite sitzt so weit über der Tab-Leiste wie vom Rand entfernt.
-  Die erste Nachricht öffnet den Chat als Sheet in voller Höhe: eigene Nachrichten rechts
-  (Pastell, Primärschrift), Antworten links (hellgrau), darunter ausgeführte Aktionen und
-  unten die Eingabe für Folgefragen. Schließen (✕ oder wegwischen) beendet das Gespräch.
+- KI (`components/AiChat.tsx`): Der KI-Button öffnet den Chat, die Eingabe ist gleich aktiv.
+  Eigene Nachrichten rechts in der Primärfarbe, links der Hai (`ChatShark`, gespiegelt) mit
+  seiner weißen Sprechblase. Schließen (✕ oder wegwischen) beendet das Gespräch.
+- **Blå-Sprache** (`lib/blaa.ts`, `BlaaText`): Der Hai redet sofort nach dem Absenden, nur mit
+  „Bla“, „laber“ und „Palaber“. Rein lokal: geht nie an die KI und nie in den Verlauf. Höchstens
+  15 Wörter; dauert es länger, erneuern sie sich an Ort und Stelle. Trifft die Antwort ein,
+  ersetzt sie die Wörter von links nach rechts (höchstens 1,6 s), danach kommt der Hai zur Ruhe.
+  Es spricht immer nur der aktuelle Hai; fertige Nachrichten werden nie wieder animiert. Bei
+  „Bewegung reduzieren“ stehen Hai und Wörter still.
+- Die Mundbewegung steckt in `public/ki-hai-spricht.svg` und bleibt unverändert; das Nicken
+  macht `ChatShark`. Keine weiteren Effekte.
+- Antworten dürfen einfaches Markdown enthalten (`lib/richText.ts`); Links werden zu Text.
+- **Verweise** (`AiReferences`): Unter der Antwort steht jedes angelegte oder geänderte Objekt als
+  Zeile zum Öffnen. Einträge öffnen sich über dem Chat, Einkaufslisten blenden ihn aus – der
+  KI-Button zeigt ihn danach unverändert wieder. Gelöschtes heißt „Nicht mehr verfügbar“.
+
+## Dialoge: weiße Gruppen auf Graubeige
+
+- Gilt für alle Formulare im Sheet: Eintrag, Termin, Aufgabe, „Einplanen“, Projekt, Erinnerung,
+  Einkaufsliste, Markt. Seitenhintergrund, weiße Gruppen ohne Rahmen.
+- Kopfzeile (`EntryHeader`): links ✕ bzw. „Zurück“, mittig der Titel mit optionaler Unterzeile
+  in der Primärfarbe, rechts der Haken. Sie bleibt beim Scrollen stehen; einen Speichern-Knopf
+  unten gibt es nicht.
+- Titel bzw. Name (`TitleInput`): groß und fett direkt in einer weißen Karte, wächst mit.
+- Beschriftungen stehen klein und grau über der Karte (`FormGroup`), Werte in Zeilen rechts
+  (`FormRow`). Datum (`DateInput`, „23. Dez. 2026“) und Uhrzeit sind graue Pillen.
+- „Beginn“ und „Ende“ haben je Tag und Uhrzeit. Reine Termine können über mehrere Tage gehen
+  (`todos/slotTime.ts`); Aufgaben enden am selben Tag, sonst zeigt der Dialog einen Hinweis.
+  Verschiebt man den Beginn, wandert das Ende mit.

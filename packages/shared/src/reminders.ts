@@ -52,6 +52,9 @@ const ruleFields = {
   color: z.enum(todoColors).nullish(),
 };
 
+/** Für wen eine eigenständige Erinnerung ist; leer = alle im Haushalt */
+const personIds = z.array(z.uuid()).max(20).optional();
+
 type RuleLike = {
   kind: ReminderKind;
   offsetMinutes?: number | null;
@@ -98,9 +101,12 @@ export const reminderInputSchema = z
   .superRefine(checkRule);
 export type ReminderInput = z.input<typeof reminderInputSchema>;
 
+/** Alle Erinnerungen eines Eintrags zusammen (je Termin höchstens MAX_REMINDERS) */
+const MAX_REMINDERS_TOTAL = 200;
+
 export const reminderListSchema = z
   .array(reminderInputSchema)
-  .max(MAX_REMINDERS, `Höchstens ${MAX_REMINDERS} Erinnerungen`);
+  .max(MAX_REMINDERS_TOTAL, `Höchstens ${MAX_REMINDERS_TOTAL} Erinnerungen`);
 
 /**
  * Eigenständige Erinnerung (Bereich „Erinnerungen“) oder eine einzelne Erinnerung an einem
@@ -111,6 +117,7 @@ export const reminderCreateSchema = z
     ...ruleFields,
     eventId: z.uuid().nullish(),
     todoId: z.uuid().nullish(),
+    personIds,
   })
   .superRefine((r, ctx) => {
     checkRule(r, ctx);
@@ -129,7 +136,7 @@ export const reminderCreateSchema = z
 export type ReminderCreate = z.input<typeof reminderCreateSchema>;
 
 /** Regel und Text einer bestehenden Erinnerung ändern (Bezug bleibt) */
-export const reminderUpdateSchema = z.object(ruleFields).superRefine(checkRule);
+export const reminderUpdateSchema = z.object({ ...ruleFields, personIds }).superRefine(checkRule);
 export type ReminderUpdate = z.input<typeof reminderUpdateSchema>;
 
 export const reminderAcknowledgeSchema = z.object({ acknowledged: z.boolean() });
@@ -155,6 +162,8 @@ export type ReminderDto = ReminderRule & {
   eventId: string | null;
   todoId: string | null;
   slotId: string | null;
+  /** Nur eigenständige Erinnerungen: für wen (leer = alle) */
+  personIds: string[];
   /** Berechneter Zeitpunkt: Tag, Uhrzeit (null = ganzer Tag) und Zeitpunkt (ISO) */
   fireDate: string;
   fireMinute: number | null;
@@ -216,7 +225,7 @@ export type ReminderPreset = {
 export const REMINDER_PRESETS: ReminderPreset[] = [
   {
     key: 'at',
-    label: 'Zum Zeitpunkt',
+    label: 'Bei Beginn',
     timedOnly: true,
     rule: { offsetMinutes: 0, offsetDays: null },
   },

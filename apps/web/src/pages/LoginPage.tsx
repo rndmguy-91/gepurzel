@@ -3,6 +3,7 @@ import { loginSchema } from '@gepurzel/shared';
 import { useLogin } from '../auth';
 import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
+import { ListGroup } from '../components/List';
 
 export function LoginPage() {
   const login = useLogin();
@@ -28,14 +29,16 @@ export function LoginPage() {
           <h1>Willkommen zurück</h1>
         </header>
         <form onSubmit={onSubmit} noValidate>
-          <Field label="E-Mail" name="email" type="email" autoComplete="username" required />
-          <Field
-            label="Passwort"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
+          <ListGroup>
+            <Field label="E-Mail" name="email" type="email" autoComplete="username" required />
+            <Field
+              label="Passwort"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+          </ListGroup>
           <FormError error={validationError ?? login.error} />
           <button className="button block" type="submit" disabled={login.isPending}>
             {login.isPending ? 'Anmelden …' : 'Anmelden'}

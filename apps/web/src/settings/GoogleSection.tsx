@@ -1,6 +1,9 @@
 import { useSearchParams } from 'react-router';
 import { ArrowsClockwiseIcon, GoogleLogoIcon, LinkBreakIcon } from '@phosphor-icons/react';
 import { FormError } from '../components/FormError';
+import { ActionRow, ListGroup, ListRow } from '../components/List';
+import { Notice } from '../components/Notice';
+import { Section } from '../components/Section';
 import { useGoogleAction, useGoogleStatus } from '../data/hooks';
 
 const FEEDBACK: Record<string, string> = {
@@ -20,15 +23,14 @@ export function GoogleSection() {
   const data = status.data;
 
   return (
-    <section className="section">
-      <h2 className="section-title">Google Kalender</h2>
+    <Section title="Google Kalender">
       {feedback && (
-        <p className="notice" role="status">
-          {feedback}{' '}
+        <>
+          <Notice>{feedback}</Notice>
           <button type="button" className="text-button" onClick={() => setParams({})}>
             OK
           </button>
-        </p>
+        </>
       )}
 
       {data && !data.configured && (
@@ -54,42 +56,32 @@ export function GoogleSection() {
 
       {data?.connected && (
         <>
-          <ul className="list">
-            <li>
-              <div className="list-row">
-                <GoogleLogoIcon aria-hidden />
-                <span className="list-row-text">
-                  {data.email || 'Verbunden'}
-                  <small>
-                    {data.error ??
-                      (data.lastSyncedAt
-                        ? `Zuletzt abgeglichen ${lastSync.format(new Date(data.lastSyncedAt))}`
-                        : 'Noch nicht abgeglichen')}
-                  </small>
-                </span>
-              </div>
-            </li>
-          </ul>
-          <div className="button-row">
-            <button
-              type="button"
-              className="button secondary"
+          <ListGroup>
+            <ListRow
+              icon={GoogleLogoIcon}
+              label={data.email || 'Verbunden'}
+              detail={
+                data.error ??
+                (data.lastSyncedAt
+                  ? `Zuletzt abgeglichen ${lastSync.format(new Date(data.lastSyncedAt))}`
+                  : 'Noch nicht abgeglichen')
+              }
+            />
+            <ActionRow
+              icon={ArrowsClockwiseIcon}
               disabled={action.isPending}
               onClick={() => action.mutate('sync')}
             >
-              <ArrowsClockwiseIcon className="icon-sm" aria-hidden />
               Jetzt abgleichen
-            </button>
-            <button
-              type="button"
-              className="button secondary"
+            </ActionRow>
+            <ActionRow
+              icon={LinkBreakIcon}
               disabled={action.isPending}
               onClick={() => action.mutate('disconnect')}
             >
-              <LinkBreakIcon className="icon-sm" aria-hidden />
               Trennen
-            </button>
-          </div>
+            </ActionRow>
+          </ListGroup>
           {data.error && (
             <a className="button block" href="/api/integrations/google/connect">
               Neu verbinden
@@ -98,6 +90,6 @@ export function GoogleSection() {
         </>
       )}
       <FormError error={action.error} />
-    </section>
+    </Section>
   );
 }

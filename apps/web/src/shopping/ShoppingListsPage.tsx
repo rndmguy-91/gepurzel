@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
-import { CaretRightIcon, ListChecksIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
+import { ListChecksIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import type { ShoppingListDto } from '@gepurzel/shared';
-import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
-import { Sheet } from '../components/Sheet';
+import { ActionRow, ListGroup, ListRow } from '../components/List';
+import { EntryHeader, Sheet } from '../components/Sheet';
+import { TitleInput } from '../components/TitleInput';
 import { useDeleteShoppingList, useSaveShoppingList, useShoppingLists } from '../data/hooks';
 
 function openLabel(count: number): string {
@@ -41,34 +41,39 @@ function ListForm({
   }
 
   return (
-    <form className="sheet-form" autoComplete="off" onSubmit={onSubmit}>
-      <Field
-        label="Name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="z. B. Wocheneinkauf, Drogerie, Party"
-        required
-        maxLength={60}
-        data-autofocus
+    <form autoComplete="off" onSubmit={onSubmit}>
+      <EntryHeader
+        title={list ? 'Liste bearbeiten' : 'Neue Einkaufsliste'}
+        saveLabel={list ? 'Speichern' : 'Liste anlegen'}
+        disabled={save.isPending}
+        onClose={onDone}
       />
+      <ListGroup>
+        <TitleInput
+          label="Name"
+          placeholder="z. B. Wocheneinkauf"
+          value={name}
+          onChange={setName}
+          autoFocus
+          maxLength={60}
+        />
+      </ListGroup>
       <FormError error={save.error ?? remove.error} />
-      <button type="submit" className="button block" disabled={save.isPending}>
-        {list ? 'Speichern' : 'Liste anlegen'}
-      </button>
       {list && canDelete && (
-        <button
-          type="button"
-          className="button secondary block"
-          disabled={remove.isPending}
-          onClick={() => {
-            const items = list.openCount > 0 ? ` mit ${openLabel(list.openCount)}` : '';
-            if (window.confirm(`„${list.name}“${items} löschen?`)) {
-              remove.mutate(list.id, { onSuccess: onDone });
-            }
-          }}
-        >
-          Liste löschen
-        </button>
+        <ListGroup>
+          <ActionRow
+            centered
+            disabled={remove.isPending}
+            onClick={() => {
+              const items = list.openCount > 0 ? ` mit ${openLabel(list.openCount)}` : '';
+              if (window.confirm(`„${list.name}“${items} löschen?`)) {
+                remove.mutate(list.id, { onSuccess: onDone });
+              }
+            }}
+          >
+            Liste löschen
+          </ActionRow>
+        </ListGroup>
       )}
     </form>
   );
@@ -89,7 +94,12 @@ export function ShoppingListSheet({
   onCreated?: (list: ShoppingListDto) => void;
 }) {
   return (
-    <Sheet title={list ? 'Liste bearbeiten' : 'Neue Einkaufsliste'} open={open} onClose={onClose}>
+    <Sheet
+      title={list ? 'Liste bearbeiten' : 'Neue Einkaufsliste'}
+      open={open}
+      onClose={onClose}
+      ownHeader
+    >
       <ListForm
         key={list?.id ?? 'neu'}
         list={list}
@@ -113,39 +123,40 @@ export function ShoppingListsPage() {
   const editedList = all.find((l) => l.id === editing);
 
   return (
-    <div className="shopping-lists">
-      <ul className="list">
+    <>
+      <ListGroup as="ul">
         {all.map((list) => (
-          <li key={list.id} className="list-row-with-action">
-            <Link to={list.id} className="list-row overview-row">
-              <ListChecksIcon className="icon-md" aria-hidden />
-              <span className="overview-text">
-                <strong>{list.name}</strong>
-                <span>{openLabel(list.openCount)}</span>
-              </span>
-              <CaretRightIcon className="icon-sm" aria-hidden />
-            </Link>
-            <button
-              type="button"
-              className="menu-item-action"
-              aria-label={`${list.name} bearbeiten`}
-              onClick={() => setEditing(list.id)}
-            >
-              <PencilSimpleIcon className="icon-md" aria-hidden />
-            </button>
+          <li key={list.id}>
+            <ListRow
+              to={list.id}
+              icon={ListChecksIcon}
+              label={list.name}
+              detail={openLabel(list.openCount)}
+              actions={
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`${list.name} bearbeiten`}
+                  onClick={() => setEditing(list.id)}
+                >
+                  <PencilSimpleIcon className="icon-sm" aria-hidden />
+                </button>
+              }
+            />
           </li>
         ))}
-      </ul>
-      <button type="button" className="button secondary block" onClick={() => setEditing('neu')}>
-        <PlusIcon className="icon-sm" weight="bold" aria-hidden />
-        Neue Einkaufsliste
-      </button>
+        <li>
+          <ActionRow icon={PlusIcon} onClick={() => setEditing('neu')}>
+            Neue Einkaufsliste
+          </ActionRow>
+        </li>
+      </ListGroup>
       <ShoppingListSheet
         open={editing !== null}
         list={editedList}
         canDelete={all.length > 1}
         onClose={() => setEditing(null)}
       />
-    </div>
+    </>
   );
 }

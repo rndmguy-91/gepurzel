@@ -1,0 +1,184 @@
+/* Sheets: alles, was von unten hereinkommt (components/Sheet, PageStack) */
+.sheet {
+  width: 100%;
+  max-width: var(--size-content-max);
+  /* immer ganz geöffnet, unabhängig vom Inhalt: ein Streifen der Seite bleibt oben sichtbar */
+  height: var(--size-sheet);
+  max-height: none;
+  margin: auto auto 0;
+  padding: 0;
+  overflow-x: hidden;
+  border: 0;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-sheet);
+}
+
+.sheet::backdrop {
+  background: var(--color-overlay);
+}
+
+/* Offene Tastatur: der Sheet füllt genau den sichtbaren Bereich */
+html.keyboard-open .sheet {
+  top: calc(var(--vv-top) + var(--space-6));
+  bottom: auto;
+  height: calc(var(--vv-height) - var(--space-6));
+  margin: 0 auto;
+}
+
+.sheet-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--group-gap);
+  padding: 0 var(--page-padding-inline) calc(var(--space-6) + env(safe-area-inset-bottom));
+}
+
+/* Griff oben: zeigt, dass sich der Sheet nach unten wegwischen lässt (useSheetDrag) */
+.sheet-grabber {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  z-index: var(--z-header);
+  width: var(--size-grabber-width);
+  height: var(--size-grabber-height);
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+  transform: translateX(-50%);
+}
+
+/* Kopfzeile bleibt beim Scrollen stehen: Titel und ✕, bzw. ✕, Titel, Haken (`with-save`) */
+.sheet-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-inline: calc(-1 * var(--page-padding-inline));
+  padding: var(--space-5) var(--page-padding-inline) var(--space-2);
+  background: var(--color-background);
+}
+
+.sheet-header.with-save {
+  display: grid;
+  grid-template-columns: var(--size-touch) minmax(0, 1fr) var(--size-touch);
+}
+
+/* Titel mittig, darunter klein die Art des Eintrags */
+.sheet-heading {
+  min-width: 0;
+  text-align: center;
+}
+
+.sheet-heading > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-heading p {
+  color: var(--color-primary-text);
+  font-size: var(--font-size-sm);
+}
+
+/* Felder beim Hinscrollen nicht unter der festen Kopfzeile verstecken */
+.sheet :is(input, textarea, select) {
+  scroll-margin: calc(var(--size-touch) + var(--space-10)) 0 var(--space-6);
+}
+
+/* ---------- Seiten im Dialog (components/PageStack) ---------- */
+.sheet-stack {
+  display: block;
+}
+
+/* Hereinfahrende Seiten verbreitern den Sheet nicht (Rand bis zum Sheet bleibt nutzbar) */
+.sheet-pages {
+  margin-inline: calc(-1 * var(--page-padding-inline));
+  padding-inline: var(--page-padding-inline);
+  overflow-x: clip;
+}
+
+.sheet-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--group-gap);
+}
+
+/* Erklärung gehört zur Gruppe direkt darüber */
+.sheet-page > .form-hint {
+  margin-top: calc(-1 * var(--group-gap));
+}
+
+/* ---------- Eintrag: Termine ---------- */
+/* Kalenderkachel vor einem Termin: Monat und Tag */
+.date-tile {
+  display: grid;
+  flex-shrink: 0;
+  place-content: center;
+  width: var(--size-tile);
+  height: var(--size-tile);
+  border-radius: var(--radius-control);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-text);
+  line-height: var(--line-height-tight);
+  text-align: center;
+}
+
+.date-tile > span {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.date-tile > strong {
+  font-size: var(--font-size-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ort und Erinnerung unter einem Termin, bei Platz nebeneinander */
+.slot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-half) var(--space-3);
+}
+
+.slot-meta > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Vier Dauern in einer Reihe, gleich breit */
+.duration-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 1;
+  gap: var(--control-gap);
+}
+
+.duration-chips .chip {
+  padding-inline: 0;
+}
+
+/* Kalender-Knopf einer Aufgabe mit Zahl ihrer Termine */
+.slot-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  min-width: var(--space-4);
+  height: var(--space-4);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}

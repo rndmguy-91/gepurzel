@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { TodoDto } from '@gepurzel/shared';
 import { Composer } from '../components/Composer';
+import { FormGroup, ListGroup } from '../components/List';
 import { useEventTodos, useMembers, useSaveTodo } from '../data/hooks';
 import { TodoRow } from '../todos/TodoRow';
 import { TodoSheet } from '../todos/TodoSheet';
@@ -28,29 +30,31 @@ export function EventTasks({ eventId }: { eventId: string }) {
   }
 
   return (
-    <div className="field event-tasks">
-      <span>
-        Aufgaben zum Termin
-        {all.length > 0 && ` · ${doneCount}/${all.length} erledigt`}
-      </span>
-      {all.length > 0 && (
-        <ul className="list">
-          {all.map((todo) => (
-            <li key={todo.id}>
-              <TodoRow todo={todo} members={members.data} onOpen={setOpen} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <Composer
-        inline
-        value={title}
-        onChange={setTitle}
-        onSubmit={onAdd}
-        placeholder="Aufgabe hinzufügen …"
-        label="Aufgabe zum Termin hinzufügen"
-      />
-      {open && <TodoSheet open todo={open} onClose={() => setOpen(null)} />}
-    </div>
+    <>
+      <FormGroup
+        label={`Aufgaben zum Termin${all.length > 0 ? ` · ${doneCount}/${all.length} erledigt` : ''}`}
+      >
+        {all.length > 0 && (
+          <ListGroup as="ul">
+            {all.map((todo) => (
+              <li key={todo.id}>
+                <TodoRow todo={todo} members={members.data} onOpen={setOpen} />
+              </li>
+            ))}
+          </ListGroup>
+        )}
+        <Composer
+          inline
+          value={title}
+          onChange={setTitle}
+          onSubmit={onAdd}
+          placeholder="Aufgabe hinzufügen …"
+          label="Aufgabe zum Termin hinzufügen"
+        />
+      </FormGroup>
+      {/* Außerhalb des Termin-Formulars: ein Formular im Formular lüde beim Speichern die Seite neu */}
+      {open &&
+        createPortal(<TodoSheet open todo={open} onClose={() => setOpen(null)} />, document.body)}
+    </>
   );
 }

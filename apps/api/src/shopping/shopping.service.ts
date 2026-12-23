@@ -56,6 +56,14 @@ export class ShoppingService {
     return [...open, ...done].map(toItemDto);
   }
 
+  async byIds(householdId: string, ids: string[]): Promise<ShoppingItemDto[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.shoppingItem.findMany({
+      where: { householdId, id: { in: ids } },
+    });
+    return rows.map(toItemDto);
+  }
+
   /**
    * Fügt einen Artikel zu einer Liste hinzu. Gibt es ihn dort schon (offen oder zuletzt
    * gekauft), wird dieser Eintrag wiederverwendet statt einen doppelten anzulegen.

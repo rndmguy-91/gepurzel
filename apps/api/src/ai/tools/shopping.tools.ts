@@ -67,12 +67,14 @@ export class ShoppingTools implements ToolSet {
         execute: async (p, ctx) => {
           const list = await this.list(p.list_id, ctx);
           const added: string[] = [];
+          let last = '';
           for (const item of p.items) {
             const saved = await this.items.add(ctx.householdId, ctx.userId, {
               listId: list.id,
               name: item.name,
               quantity: item.quantity,
             });
+            last = saved.id;
             added.push(saved.quantity ? `${saved.name} (${saved.quantity})` : saved.name);
           }
           return {
@@ -81,6 +83,18 @@ export class ShoppingTools implements ToolSet {
               added.length === 1
                 ? `${added[0]} auf „${list.name}“`
                 : `${added.length} Artikel auf „${list.name}“`,
+            // Ein Artikel für sich, mehrere als eine Zeile zur Liste
+            references: [
+              added.length === 1
+                ? { type: 'shopping_item', id: last, action: 'created', title: added[0]! }
+                : {
+                    type: 'shopping_list',
+                    id: list.id,
+                    action: 'updated',
+                    title: list.name,
+                    note: added.join(', '),
+                  },
+            ],
           };
         },
       }),

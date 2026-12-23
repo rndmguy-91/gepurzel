@@ -5,7 +5,7 @@ import { ArrowUpIcon, XIcon } from '@phosphor-icons/react';
 export const keepFocus = (event: PointerEvent) => event.preventDefault();
 
 /**
- * Eingabe fest unten über der Tab-Leiste, im Stil der KI-Leiste (Einkaufsliste, Aufgaben):
+ * Eingabe fest unten über der Tab-Leiste, im Stil der KI-Eingabe (Einkaufsliste, Aufgaben):
  * tippen, Enter oder Pfeil, weitertippen – die Tastatur bleibt offen. Bei offener Tastatur
  * sitzt die Leiste direkt darüber. Darüber kann ein Bereich mit Vorschlägen stehen (`panel`).
  * Die Seite braucht unten Platz dafür: Klasse `has-composer`.
@@ -44,7 +44,7 @@ export function Composer({
       <input
         ref={inputRef}
         type="text"
-        className="composer-text"
+        className="input-bar-text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -57,7 +57,7 @@ export function Composer({
       {value && (
         <button
           type="button"
-          className="ai-icon-button"
+          className="icon-button compact"
           aria-label="Eingabe leeren"
           onPointerDown={keepFocus}
           onClick={() => onChange('')}
@@ -67,7 +67,7 @@ export function Composer({
       )}
       <button
         type={inline ? 'button' : 'submit'}
-        className="ai-icon-button primary"
+        className="icon-button compact primary"
         aria-label="Hinzufügen"
         disabled={!canSubmit}
         onPointerDown={keepFocus}
@@ -78,11 +78,11 @@ export function Composer({
     </>
   );
 
-  if (inline) return <div className="composer-input inline">{field}</div>;
+  if (inline) return <div className="input-bar">{field}</div>;
   return (
     <div className="composer">
-      {panel && <div className="composer-panel">{panel}</div>}
-      <form className="composer-input" autoComplete="off" onSubmit={submit}>
+      {panel && <div className="card composer-panel">{panel}</div>}
+      <form className="input-bar floating" autoComplete="off" onSubmit={submit}>
         {field}
       </form>
     </div>

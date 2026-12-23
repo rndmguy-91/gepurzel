@@ -1,0 +1,454 @@
+/*
+ * Die eine Grundlage aller Listen (components/List.tsx): Aufgaben, Termine, Projekte, Artikel,
+ * Einstellungen, Auswahlen, Formulare, Menüs, KI-Verweise. Aussehen nur hier ändern.
+ */
+.list-group {
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+/* Ein geöffnetes Menü darf aus der Gruppe ragen */
+.list-group:has(.menu-list) {
+  overflow: visible;
+}
+
+.list-row {
+  /* Beginn der Trennlinie = Beginn des Textes; hängt davon ab, was vorne steht */
+  --row-divider-inset: var(--list-item-padding-inline);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--icon-text-gap);
+  width: 100%;
+  min-height: var(--size-row);
+  padding: var(--list-item-padding-block) var(--list-item-padding-inline);
+  color: inherit;
+  line-height: var(--line-height-snug);
+  text-align: left;
+  text-decoration: none;
+}
+
+.list-group:not(.even) > .list-row,
+.list-group:not(.even) > :is(li, .collapse) .list-row {
+  &[data-leading] {
+    --row-divider-inset: calc(
+      var(--list-item-padding-inline) + var(--row-leading) + var(--icon-text-gap)
+    );
+  }
+}
+
+[data-leading='icon'] {
+  --row-leading: var(--size-icon-md);
+}
+
+[data-leading='check'] {
+  --row-leading: var(--size-check);
+}
+
+[data-leading='avatar'] {
+  --row-leading: var(--size-avatar-sm);
+}
+
+[data-leading='badge'] {
+  --row-leading: var(--size-badge);
+}
+
+[data-leading='tile'] {
+  --row-leading: var(--size-tile);
+}
+
+[data-leading='dot'] {
+  --row-leading: var(--size-dot);
+}
+
+/* Trennlinie über jeder Zeile außer der ersten */
+.list-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto var(--row-divider-inset);
+  height: var(--divider-width);
+  background: var(--color-divider);
+}
+
+.list-group > .list-row:first-child::before,
+.list-group > :is(li, .collapse):first-child > .list-row:first-child::before {
+  display: none;
+}
+
+/* ---------- Inhalt einer Zeile ---------- */
+.list-row-icon {
+  color: var(--color-primary-text);
+}
+
+.list-row-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 0;
+  gap: var(--space-half);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-decoration: none;
+}
+
+.list-row-label > .color-dot {
+  margin-right: var(--space-2);
+}
+
+.list-row-label > .ai-mark {
+  margin-left: var(--space-1);
+  color: var(--color-text-tertiary);
+  vertical-align: middle;
+}
+
+.list-row-detail {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.list-row-detail .icon-xs {
+  vertical-align: -0.15em;
+}
+
+/* Eigene Zeile über allem (Uhrzeit im Tagesablauf) */
+.list-row.with-overline {
+  flex-wrap: wrap;
+  padding-block: var(--space-3);
+}
+
+.list-row-overline {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.row-time {
+  color: var(--color-primary-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-time.missed {
+  color: var(--color-text-secondary);
+}
+
+.list-row-value {
+  display: flex;
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  max-width: 60%;
+  color: var(--color-text-secondary);
+  text-align: right;
+}
+
+.list-row-chevron {
+  margin-left: calc(-1 * var(--space-1));
+  color: var(--color-text-tertiary);
+}
+
+.list-row-check {
+  color: var(--color-primary-text);
+}
+
+/* Knöpfe am Ende: ihr Symbol schließt mit dem Zeilenrand ab */
+.list-row > .icon-button:last-child,
+.list-row > .menu:last-child {
+  margin-right: calc(-1 * var(--space-2));
+}
+
+/* … und macht sie nicht höher als andere Zeilen */
+.list-row > :is(.icon-button, .menu) {
+  margin-block: calc(-1 * var(--space-2));
+}
+
+/* Knopf der Zeile liegt unter Häkchen und Aktionen und füllt sie ganz aus */
+.list-row-main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.list-row:has(> .list-row-main) > :not(.list-row-main) {
+  z-index: var(--z-raised);
+}
+
+.list-row:has(> .list-row-main) > :is(.list-row-value, .list-row-overline, .list-row-icon) {
+  pointer-events: none;
+}
+
+.list-row:has(> .list-row-main) > :is(.check, .menu, .text-button, .row-handle) {
+  position: relative;
+}
+
+.list-row:has(.menu-list) > .menu {
+  z-index: var(--z-menu);
+}
+
+/* ---------- Zustände ---------- */
+:is(a, button).list-row:active,
+.list-row:has(> .list-row-main:active) {
+  background: var(--color-surface-secondary);
+}
+
+@media (hover: hover) {
+  :is(a, button).list-row:not(:disabled):hover,
+  .list-row:has(> .list-row-main:hover) {
+    background: var(--color-surface-secondary);
+  }
+}
+
+:is(a, button).list-row:focus-visible,
+.list-row-main:focus-visible::after {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  border-radius: var(--radius-control);
+}
+
+.list-row-main:focus-visible {
+  outline: none;
+}
+
+.list-row.selected {
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-text);
+}
+
+.list-row.running .list-row-label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.list-row.done .list-row-label {
+  color: var(--color-text-tertiary);
+  text-decoration: line-through;
+}
+
+.list-row.disabled,
+.list-row:disabled {
+  color: var(--color-text-disabled);
+}
+
+.list-row:is(.disabled, :disabled) :is(.list-row-icon, .list-row-detail) {
+  color: inherit;
+}
+
+/* Nichts zu tun: ruhiger Hinweis statt eines Eintrags */
+.list-row.quiet {
+  color: var(--color-text-secondary);
+}
+
+.status-overdue {
+  color: var(--color-error);
+  font-weight: var(--font-weight-medium);
+}
+
+/* ---------- Varianten ---------- */
+/* Aktion als Zeile */
+.list-row.action {
+  color: var(--color-primary-text);
+}
+
+.list-row.action.quiet,
+.list-row.action.quiet .list-row-icon {
+  color: var(--color-text-secondary);
+}
+
+.list-row.action.danger,
+.list-row.action.danger .list-row-icon {
+  color: var(--color-destructive);
+}
+
+.list-row.action.centered .list-row-text {
+  text-align: center;
+}
+
+.list-row.action:disabled {
+  opacity: 0.5;
+}
+
+/* Beschriftung links, Eingaben rechts */
+.form-row > .list-row-label {
+  flex-shrink: 0;
+}
+
+.form-row-values {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--control-gap);
+  min-width: 0;
+}
+
+.row-input {
+  flex: 1;
+  min-height: var(--size-control);
+  text-align: right;
+}
+
+.row-select {
+  appearance: none;
+  flex: 0 1 auto;
+  min-height: var(--size-control);
+  color: var(--color-text-secondary);
+  text-align: right;
+  text-align-last: right;
+  text-overflow: ellipsis;
+}
+
+.row-input:focus-visible,
+.text-row:focus-visible,
+.field input:focus-visible,
+.title-input:focus-visible,
+.note-input:focus-visible {
+  outline: none;
+}
+
+/* Kleine Bezeichnung über der Eingabe (components/Field) */
+.list-row.field {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  cursor: text;
+}
+
+.field-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.field input {
+  min-height: calc(var(--font-size-md) * var(--line-height-normal));
+}
+
+.field:focus-within .field-label {
+  color: var(--color-primary-text);
+}
+
+/* Eingabe über die ganze Zeile. <input> kennt kein ::before, daher die Linie als Hintergrund */
+input.text-row {
+  background: linear-gradient(var(--color-divider), var(--color-divider)) no-repeat
+    var(--list-item-padding-inline) 0 / 100% var(--divider-width);
+}
+
+/* Titel und Notiz als Kopf einer Gruppe (components/TitleInput) */
+.title-input,
+.note-input {
+  display: block;
+  width: 100%;
+  padding: var(--space-4) var(--list-item-padding-inline) var(--space-1);
+  overflow: hidden;
+  resize: none;
+}
+
+.title-input {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--line-height-snug);
+}
+
+.title-input:last-child {
+  padding-bottom: var(--space-4);
+}
+
+.note-input {
+  padding-block: var(--space-1) var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Gruppe mit Überschrift und Erklärung (Sheets, Formulare) ---------- */
+.form-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.group-label {
+  padding-inline: var(--list-item-padding-inline);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.form-hint {
+  padding: var(--space-2) var(--list-item-padding-inline) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.form-hint svg {
+  vertical-align: -0.15em;
+}
+
+form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--form-field-gap);
+}
+
+/* ---------- Menü (components/Menu): dieselben Zeilen, schwebend ---------- */
+.menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  z-index: var(--z-menu);
+  width: max-content;
+  min-width: var(--size-menu-min);
+  max-width: calc(100vw - 2 * var(--page-padding-inline));
+  background: var(--color-surface-elevated);
+  box-shadow: var(--shadow-menu);
+}
+
+.menu-list.end {
+  right: 0;
+}
+
+.menu-list.start {
+  left: 0;
+}
+
+.menu-list .list-row {
+  min-height: var(--size-touch);
+}
+
+/* ---------- Auf- und zuklappen (components/PageStack: Collapse) ---------- */
+.collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--duration-medium) var(--easing-standard),
+    opacity var(--duration-medium) var(--easing-standard);
+}
+
+.collapse.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.collapse-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Sehr schmale Displays: Datum und Uhrzeit enger */
+@media (width < 360px) {
+  .form-row:not(:has(> .list-row-icon)),
+  .form-row-values {
+    gap: var(--space-1);
+  }
+
+  :is(.date-input, .time-input) {
+    padding-inline: var(--space-2);
+  }
+}

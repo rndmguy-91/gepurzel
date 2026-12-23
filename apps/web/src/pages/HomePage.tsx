@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
-import { CaretRightIcon, PlusIcon } from '@phosphor-icons/react';
 import {
   activeReminders,
   homeAgenda,
@@ -11,8 +9,9 @@ import {
   type TodoDto,
 } from '@gepurzel/shared';
 import { ReminderSheet } from '../planning/ReminderSheet';
-import { AiBar } from '../components/AiBar';
+import { ListGroup, ListRow } from '../components/List';
 import { PageHeader } from '../components/PageHeader';
+import { Section, SectionAction } from '../components/Section';
 import { useEvents, useMembers, useReminders, useTodos } from '../data/hooks';
 import { ReminderStrip } from '../home/ReminderStrip';
 import { Timeline } from '../home/Timeline';
@@ -26,6 +25,15 @@ function greeting(date: Date): string {
   if (hour < 11) return 'Guten Morgen';
   if (hour < 18) return 'Hallo';
   return 'Guten Abend';
+}
+
+/** Nichts zu tun: eine ruhige Zeile; solange geladen wird, eine leere in gleicher Höhe */
+function QuietRow({ loaded, children }: { loaded: boolean; children: string }) {
+  return (
+    <ListGroup aria-busy={!loaded}>
+      <ListRow className="quiet" label={loaded ? children : 'Lädt …'} />
+    </ListGroup>
+  );
 }
 
 /**
@@ -76,7 +84,7 @@ export function HomePage({ me }: { me: Me }) {
   const loaded = todos.isSuccess && events.isSuccess;
 
   return (
-    <main className="page has-floating-ai">
+    <main className="page">
       <PageHeader
         title={`${greeting(now)}, ${me.user.displayName}`}
         subtitle={today.toLocaleDateString('de-DE', {
@@ -88,13 +96,10 @@ export function HomePage({ me }: { me: Me }) {
 
       <ReminderStrip reminders={active} now={now} onOpen={openReminder} />
 
-      <section className="section">
-        <div className="section-head">
-          <h2 className="section-title">Tagesablauf</h2>
-          <Link to="/planung/kalender?modus=geteilt" className="section-link">
-            Kalender <CaretRightIcon className="icon-sm" aria-hidden />
-          </Link>
-        </div>
+      <Section
+        title="Tagesablauf"
+        action={<SectionAction to="/planung/kalender?modus=geteilt">Kalender</SectionAction>}
+      >
         {agenda.timeline.length > 0 ? (
           <Timeline
             items={agenda.timeline}
@@ -104,19 +109,16 @@ export function HomePage({ me }: { me: Me }) {
             onOpenTask={openTodo}
           />
         ) : (
-          loaded && <p className="card empty-card">Heute steht nichts mehr an.</p>
+          <QuietRow loaded={loaded}>Heute steht nichts mehr an.</QuietRow>
         )}
-      </section>
+      </Section>
 
-      <section className="section">
-        <div className="section-head">
-          <h2 className="section-title">Heute noch zu erledigen</h2>
-          <button type="button" className="section-link" onClick={() => openTodo(null)}>
-            <PlusIcon className="icon-sm" aria-hidden /> Neu
-          </button>
-        </div>
+      <Section
+        title="Heute zu erledigen"
+        action={<SectionAction onClick={() => openTodo(null)}>Neu</SectionAction>}
+      >
         {agenda.today.length > 0 ? (
-          <ul className="list">
+          <ListGroup as="ul">
             {agenda.today.map(({ task, reason }) => (
               <li key={task.id}>
                 <TodoRow
@@ -128,44 +130,40 @@ export function HomePage({ me }: { me: Me }) {
                 />
               </li>
             ))}
-          </ul>
+          </ListGroup>
         ) : (
-          loaded && <p className="card empty-card">Für heute ist nichts mehr offen.</p>
+          <QuietRow loaded={loaded}>Für heute ist nichts mehr offen.</QuietRow>
         )}
-      </section>
+      </Section>
 
       {agenda.moreOpen > 0 && (
-        <section className="section">
-          <div className="section-head">
-            <h2 className="section-title">Weitere offene Aufgaben</h2>
-            <Link to="/planung/aufgaben" className="section-link">
-              Alle {agenda.moreOpen} <CaretRightIcon className="icon-sm" aria-hidden />
-            </Link>
-          </div>
-          {agenda.more.length > 0 && (
-            <ul className="list">
+        <Section
+          title="Weitere Aufgaben"
+          action={<SectionAction to="/planung/aufgaben">Alle {agenda.moreOpen}</SectionAction>}
+        >
+          {agenda.more.length > 0 ? (
+            <ListGroup as="ul">
               {agenda.more.map((task) => (
                 <li key={task.id}>
                   <TodoRow todo={task} members={members.data} onOpen={openTodo} />
                 </li>
               ))}
-            </ul>
-          )}
-          {agenda.more.length === 0 && (
+            </ListGroup>
+          ) : (
             // nur später Eingeplantes übrig: ein Hinweis statt einzelner Zeilen
-            <Link to="/planung/aufgaben" className="card more-todos">
-              <span>
-                {agenda.moreOpen === 1
-                  ? '1 Aufgabe für später eingeplant'
-                  : `${agenda.moreOpen} Aufgaben für später eingeplant`}
-              </span>
-              <CaretRightIcon className="icon-sm" aria-hidden />
-            </Link>
+            <ListGroup>
+              <ListRow
+                to="/planung/aufgaben"
+                label={
+                  agenda.moreOpen === 1
+                    ? '1 Aufgabe für später eingeplant'
+                    : `${agenda.moreOpen} Aufgaben für später eingeplant`
+                }
+              />
+            </ListGroup>
           )}
-        </section>
+        </Section>
       )}
-
-      <AiBar context="home" />
 
       <TodoSheet
         open={taskSheet.open}

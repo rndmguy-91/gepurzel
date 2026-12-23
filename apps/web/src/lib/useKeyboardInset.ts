@@ -5,8 +5,8 @@ const KEYBOARD_MIN = 80;
 
 /**
  * Erkennt die Bildschirmtastatur und setzt die Klasse `keyboard-open` am <html>: dann ist die
- * Tab-Leiste ausgeblendet (wie in nativen Apps liegt sie unter der Tastatur) und die KI-Leiste
- * bzw. Eingabe sitzt direkt über der Tastatur.
+ * schwebende Navigation (Tabs und KI-Button) ausgeblendet, wie in nativen Apps liegt sie unter
+ * der Tastatur, und die Eingabe sitzt direkt über der Tastatur.
  *
  * iOS verhält sich je nach Modus unterschiedlich:
  * - In Safari bleibt die Seite gleich groß, nur der sichtbare Bereich (visualViewport)
@@ -59,7 +59,15 @@ export function useKeyboardInset(): void {
         `${Math.round(viewport.offsetTop + viewport.height)}px`,
       );
       root.style.setProperty('--vv-height', `${Math.round(viewport.height)}px`);
+      const opened = open && !root.classList.contains('keyboard-open');
       root.classList.toggle('keyboard-open', open);
+      // Der Sheet wird für die Tastatur kleiner: das aktive Feld sichtbar halten
+      if (opened) {
+        requestAnimationFrame(() => {
+          const el = document.activeElement;
+          if (el?.closest('.sheet')) el.scrollIntoView({ block: 'nearest' });
+        });
+      }
     };
 
     // Nach dem Schließen der Tastatur meldet iOS die Größe teils verspätet

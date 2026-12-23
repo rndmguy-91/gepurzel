@@ -10,11 +10,11 @@ export interface ChipNode {
 /**
  * Unterseiten als Chip-Reihe unter der Überschrift (wie in der Spotify-Bibliothek).
  * - Oberste Ebene: alle Bereiche nebeneinander.
- * - Nach dem Antippen: links ein Zurück-Chip, dann der gewählte Bereich (schwarz) und
+ * - Nach dem Antippen: links ein Zurück-Chip, dann der gewählte Bereich (hervorgehoben) und
  *   rechts daneben dessen Unterbereiche, falls es welche gibt.
  * Zurück geht immer genau eine Ebene nach oben.
  * Mit `flat` (z. B. Planung) bleiben die Bereiche der obersten Ebene immer sichtbar, der
- * gewählte ist schwarz; erst tiefere Ebenen (z. B. ein Projekt) zeigen den Zurück-Chip.
+ * gewählte ist hervorgehoben; erst tiefere Ebenen (z. B. ein Projekt) zeigen den Zurück-Chip.
  * Passt die Reihe nicht auf den Bildschirm, scrollt sie seitlich und blendet rechts weich
  * aus, solange dort noch Chips verborgen sind.
  */
@@ -67,6 +67,16 @@ export function ChipNav({
       observer.disconnect();
     };
   }, [chipCount]);
+
+  // Der aktuelle Chip ist immer ganz zu sehen (rechts neben dem Übergang)
+  const current = path.join('/');
+  useEffect(() => {
+    const el = ref.current;
+    const chip = el?.querySelector<HTMLElement>('.chip[aria-current="page"]');
+    if (!el || !chip) return;
+    const hidden = chip.getBoundingClientRect().right - el.getBoundingClientRect().right;
+    if (hidden > 0) el.scrollLeft += hidden;
+  }, [current, chipCount]);
 
   return (
     <nav ref={ref} className={moreRight ? 'chip-nav fade-right' : 'chip-nav'} aria-label={label}>

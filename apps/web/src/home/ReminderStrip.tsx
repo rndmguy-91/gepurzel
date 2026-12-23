@@ -1,6 +1,7 @@
 import { BellRingingIcon, CheckIcon } from '@phosphor-icons/react';
 import { reminderColor, reminderTitle, type ReminderDto } from '@gepurzel/shared';
-import { useToggleTodo } from '../data/hooks';
+import { AvatarStack } from '../components/Avatar';
+import { useMembers, useToggleTodo } from '../data/hooks';
 import { reminderHint } from '../lib/reminders';
 
 /**
@@ -20,6 +21,7 @@ export function ReminderStrip({
   onOpen: (reminder: ReminderDto) => void;
 }) {
   const toggle = useToggleTodo();
+  const members = useMembers();
   if (reminders.length === 0) return null;
 
   return (
@@ -46,6 +48,12 @@ export function ReminderStrip({
                   .join(' · ')}
               </small>
             </button>
+            {/* Eigenständig und nur für einzelne Personen: zeigen, für wen */}
+            {r.anchor.type === 'none' && r.personIds.length > 0 && (
+              <span className="reminder-people">
+                <AvatarStack personIds={r.personIds} members={members.data} />
+              </span>
+            )}
             {task && (
               <button
                 type="button"

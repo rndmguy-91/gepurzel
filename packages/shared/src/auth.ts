@@ -63,13 +63,13 @@ export const userSchema = z.object({
   displayName: z.string(),
   /** selbst gewähltes Emoji für den Avatar, sonst null (dann Initialen) */
   emoji: z.string().nullable(),
-  /** selbst gewählte Primärfarbe (#rrggbb), sonst null (dann Schwarz) */
+  /** selbst gewählte Primärfarbe (#rrggbb), sonst null (dann der Standard) */
   accentColor: z.string().nullable(),
 });
 
 /**
  * Eigenes Profil ändern (PATCH /api/auth/me): nur übergebene Felder ändern sich.
- * `emoji: null` entfernt das Emoji wieder, `accentColor: null` setzt die Farbe auf Schwarz zurück.
+ * `emoji: null` entfernt das Emoji wieder, `accentColor: null` setzt die Farbe auf den Standard zurück.
  */
 export const updateProfileSchema = z.object({
   displayName: displayNameSchema.optional(),

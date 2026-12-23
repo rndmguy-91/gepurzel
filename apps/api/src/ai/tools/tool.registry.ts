@@ -1,6 +1,6 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
-import type { AiDataKey } from '@gepurzel/shared';
+import type { AiDataKey, AiReference } from '@gepurzel/shared';
 import { ToolError, type AiTool, type ToolContext, type ToolSet } from './tool.types';
 
 /** Alle Werkzeug-Gruppen; neue Gruppen in tools.module.ts ergänzen */
@@ -21,6 +21,8 @@ export type ToolCallResult = {
   tool: string;
   kind: 'read' | 'write';
   label?: string;
+  /** Angelegte und geänderte Objekte (nur nach Erfolg) */
+  references?: AiReference[];
   affects: AiDataKey[];
 };
 
@@ -123,6 +125,7 @@ export class ToolRegistry {
         tool: name,
         kind: tool.kind,
         label: result.label,
+        references: result.references,
         affects: tool.affects,
       };
     } catch (error) {

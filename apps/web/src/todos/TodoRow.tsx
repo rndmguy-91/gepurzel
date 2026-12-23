@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   CalendarBlankIcon,
   CalendarPlusIcon,
@@ -17,6 +17,7 @@ import {
 } from '@gepurzel/shared';
 import { AvatarStack } from '../components/Avatar';
 import { Checkbox } from '../components/Checkbox';
+import { ListRow } from '../components/List';
 import { Menu } from '../components/Menu';
 import { usePatchTodo, useToggleTodo } from '../data/hooks';
 import { currentSchedule, dueLabel, scheduleLabel } from './schedule';
@@ -44,6 +45,8 @@ export function TodoRow({
   reason,
   quickActions = false,
   showSchedule = true,
+  overline,
+  running = false,
 }: {
   todo: TodoDto;
   members?: Member[];
@@ -53,8 +56,12 @@ export function TodoRow({
   /** Warum die Aufgabe auf der Startseite steht */
   reason?: TodayReason;
   quickActions?: boolean;
-  /** Planung in der Zeile anzeigen (im Tagesablauf steht die Zeit schon links) */
+  /** Planung in der Zeile anzeigen (im Tagesablauf steht die Zeit schon darüber) */
   showSchedule?: boolean;
+  /** Zeile darüber, z. B. die Uhrzeit im Tagesablauf */
+  overline?: ReactNode;
+  /** Läuft gerade */
+  running?: boolean;
 }) {
   const toggle = useToggleTodo();
   const patch = usePatchTodo();
@@ -71,105 +78,125 @@ export function TodoRow({
   ].filter(Boolean);
 
   return (
-    <div className={todo.done ? 'list-row todo-row done' : 'list-row todo-row'}>
-      <Checkbox
-        checked={todo.done}
-        label={todo.done ? `${todo.title} wieder öffnen` : `${todo.title} erledigt`}
-        onChange={(done) => toggle.mutate({ id: todo.id, done })}
-      />
-      <button type="button" className="list-row-text todo-open" onClick={() => onOpen(todo)}>
-        <span className="todo-title">
-          {todo.kind === 'REMINDER' && (
-            <span className="color-dot" data-color={todo.color ?? 'none'} aria-label="Erinnerung" />
-          )}
-          {todo.title}
-          {todo.source === 'AI' && <SparkleIcon className="icon-sm" aria-label="Von der KI" />}
-        </span>
-        {(status || meta.length > 0) && (
-          <small className={status ? `todo-meta ${status}` : 'todo-meta'}>
-            {status === 'overdue' && (
-              <>
-                <WarningCircleIcon className="icon-xs" weight="fill" aria-hidden /> Überfällig
-              </>
-            )}
-            {status === 'missed' && (
-              <>
-                <ClockCounterClockwiseIcon className="icon-xs" aria-hidden /> Verpasst
-              </>
-            )}
-            {status && meta.length > 0 && ' · '}
-            {meta.join(' · ')}
-          </small>
-        )}
-      </button>
-      <AvatarStack personIds={todo.assigneeIds} members={members} />
-      {!todo.done &&
-        (quickActions ? (
-          <Menu
-            label={`Aktionen für ${todo.title}`}
-            triggerClassName="icon-button"
-            trigger={<DotsThreeIcon className="icon-md" weight="bold" aria-hidden />}
-            actions={[
-              { label: 'Erledigen', onSelect: () => toggle.mutate({ id: todo.id, done: true }) },
-              { label: 'Neu planen', onSelect: () => setScheduling(true) },
-              {
-                label: 'Auf morgen verschieben',
-                // Der maßgebliche Termin wandert auf morgen; Uhrzeit und Dauer bleiben
-                onSelect: () => {
-                  const slot = currentSlot(todo, today);
-                  const tomorrow = {
-                    plannedDate: addIsoDays(today, 1),
-                    startMinute: null,
-                    durationMinutes: null,
-                  };
-                  patch.mutate({
-                    id: todo.id,
-                    patch: {
-                      slots: slot
-                        ? todo.slots.map((s) =>
-                            s === slot ? { ...s, plannedDate: tomorrow.plannedDate } : s,
-                          )
-                        : [tomorrow],
-                    },
-                  });
-                },
-              },
-              ...(todo.slots.length
-                ? [
-                    {
-                      label: 'Planung entfernen',
-                      onSelect: () => patch.mutate({ id: todo.id, patch: { slots: [] } }),
-                    },
-                  ]
-                : []),
-            ]}
+    <>
+      <ListRow
+        className={running ? 'running' : undefined}
+        done={todo.done}
+        overline={overline}
+        leading={
+          <Checkbox
+            checked={todo.done}
+            label={todo.done ? `${todo.title} wieder öffnen` : `${todo.title} erledigt`}
+            onChange={(done) => toggle.mutate({ id: todo.id, done })}
           />
-        ) : (
-          // Ohne Termin: Kalender mit Plus (einplanen). Mit Terminen: Kalender mit deren Zahl
-          <button
-            type="button"
-            className="icon-button slot-button"
-            aria-label={
-              todo.slots.length
-                ? `Termine von ${todo.title}: ${todo.slots.length}`
-                : `${todo.title} einplanen`
-            }
-            title={todo.slots.length ? 'Termine' : 'Einplanen'}
-            onClick={() => setScheduling(true)}
-          >
-            {todo.slots.length ? (
-              <>
-                <CalendarBlankIcon className="icon-md" aria-hidden />
-                <span className="slot-badge" aria-hidden>
-                  {todo.slots.length}
-                </span>
-              </>
-            ) : (
-              <CalendarPlusIcon className="icon-md" aria-hidden />
+        }
+        leadingSize="check"
+        label={
+          <>
+            {todo.kind === 'REMINDER' && (
+              <span
+                className="color-dot"
+                data-color={todo.color ?? 'none'}
+                role="img"
+                aria-label="Erinnerung"
+              />
             )}
-          </button>
-        ))}
+            {todo.title}
+            {todo.source === 'AI' && (
+              <SparkleIcon className="icon-xs ai-mark" aria-label="Von der KI" />
+            )}
+          </>
+        }
+        detail={
+          (status || meta.length > 0) && (
+            <>
+              {status === 'overdue' && (
+                <span className="status-overdue">
+                  <WarningCircleIcon className="icon-xs" weight="fill" aria-hidden /> Überfällig
+                </span>
+              )}
+              {status === 'missed' && (
+                <span>
+                  <ClockCounterClockwiseIcon className="icon-xs" aria-hidden /> Verpasst
+                </span>
+              )}
+              {status && meta.length > 0 && ' · '}
+              {meta.join(' · ')}
+            </>
+          )
+        }
+        value={<AvatarStack personIds={todo.assigneeIds} members={members} />}
+        actions={
+          !todo.done &&
+          (quickActions ? (
+            <Menu
+              label={`Aktionen für ${todo.title}`}
+              triggerClassName="icon-button compact"
+              trigger={<DotsThreeIcon className="icon-md" weight="bold" aria-hidden />}
+              actions={[
+                { label: 'Erledigen', onSelect: () => toggle.mutate({ id: todo.id, done: true }) },
+                { label: 'Neu planen', onSelect: () => setScheduling(true) },
+                {
+                  label: 'Auf morgen verschieben',
+                  // Der maßgebliche Termin wandert auf morgen; Uhrzeit und Dauer bleiben
+                  onSelect: () => {
+                    const slot = currentSlot(todo, today);
+                    const tomorrow = {
+                      plannedDate: addIsoDays(today, 1),
+                      startMinute: null,
+                      durationMinutes: null,
+                    };
+                    patch.mutate({
+                      id: todo.id,
+                      patch: {
+                        slots: slot
+                          ? todo.slots.map((s) =>
+                              s === slot ? { ...s, plannedDate: tomorrow.plannedDate } : s,
+                            )
+                          : [tomorrow],
+                      },
+                    });
+                  },
+                },
+                ...(todo.slots.length
+                  ? [
+                      {
+                        label: 'Planung entfernen',
+                        onSelect: () => patch.mutate({ id: todo.id, patch: { slots: [] } }),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          ) : (
+            // Ohne Termin: Kalender mit Plus (einplanen). Mit Terminen: Kalender mit deren Zahl
+            <button
+              type="button"
+              className="icon-button compact"
+              aria-label={
+                todo.slots.length
+                  ? `Termine von ${todo.title}: ${todo.slots.length}`
+                  : `${todo.title} einplanen`
+              }
+              title={todo.slots.length ? 'Termine' : 'Einplanen'}
+              onClick={() => setScheduling(true)}
+            >
+              {todo.slots.length ? (
+                <>
+                  <CalendarBlankIcon className="icon-md" aria-hidden />
+                  <span className="slot-badge" aria-hidden>
+                    {todo.slots.length}
+                  </span>
+                </>
+              ) : (
+                <CalendarPlusIcon className="icon-md" aria-hidden />
+              )}
+            </button>
+          ))
+        }
+        onClick={() => onOpen(todo)}
+      />
       {scheduling && <ScheduleSheet task={todo} onClose={() => setScheduling(false)} />}
-    </div>
+    </>
   );
 }

@@ -1,22 +1,42 @@
 import { useState, type ReactNode } from 'react';
-import { PlusIcon, XIcon } from '@phosphor-icons/react';
 import {
-  addIsoDays,
-  localIsoDate,
+  BellIcon,
+  CalendarBlankIcon,
+  MapPinIcon,
+  PlusIcon,
+  TrashIcon,
+} from '@phosphor-icons/react';
+import {
+  localDateTime,
   MAX_SLOTS,
   minuteToTime,
   MINUTES_PER_DAY,
-  normalizeSchedule,
   timeToMinute,
-  type TaskSlot,
   type TodoDto,
 } from '@gepurzel/shared';
+import { DateInput } from '../components/DateInput';
+import { ActionRow, FormGroup, FormRow, ListGroup, ListRow, SwitchRow } from '../components/List';
+import { Notice } from '../components/Notice';
 import { FormError } from '../components/FormError';
-import { Sheet } from '../components/Sheet';
+import { PageStack } from '../components/PageStack';
+import { remindersValue } from '../components/ReminderPages';
+import { EntryHeader, Sheet } from '../components/Sheet';
 import { TimeInput } from '../components/TimeInput';
-import { ToggleBox } from '../components/ToggleBox';
 import { usePatchTodo } from '../data/hooks';
-import { scheduleLabel, suggestedStart } from './schedule';
+import { plainLabel } from '../lib/noAutofill';
+import { suggestedStart } from './schedule';
+import {
+  daysBetween,
+  endDateOf,
+  endOf,
+  newSlot,
+  slotLabel,
+  slotOrder,
+  withEnd,
+  withEndDate,
+  withStartDate,
+  type SlotDraft,
+} from './slotTime';
 
 /** Dauer, wenn man „Ganztägig“ ausschaltet */
 const DEFAULT_DURATION = 60;
@@ -29,229 +49,336 @@ const DURATIONS = [
   { label: '2 Std.', minutes: 120 },
 ];
 
-/** Termin im Dialog (mit Kennung, sobald er gespeichert ist) */
-export type SlotDraft = TaskSlot;
-
-const todaySlot = (): SlotDraft => ({
-  plannedDate: localIsoDate(new Date()),
-  startMinute: null,
-  durationMinutes: null,
-});
-
-/** Zusammenfassung für die Kopfzeile, z. B. „Heute 12:00–13:00“ oder „Morgen · ganztägig“ */
-export function slotSummary(slot: TaskSlot): string {
-  const label = scheduleLabel(slot) ?? '';
-  return slot.startMinute === null ? `${label} · ganztägig` : label;
-}
-
-/**
- * Kasten „Termin“: Schalter an = eingeplant. Je Termin Datum, Beginn und Ende und
- * „Ganztägig“; jeder weitere Termin und „Weiteren Termin hinzufügen“ stehen unter einer
- * Trennlinie. Schalter aus entfernt alle Termine; wieder an stellt die letzten her.
- * `children` stehen ganz unten im Kasten.
- */
-export function ScheduleBox({
-  slots,
-  onChange,
-  locked = false,
-  children,
-}: {
-  slots: SlotDraft[];
-  onChange: (slots: SlotDraft[]) => void;
-  /** Schalter nicht bedienbar (bestehender Termin bleibt ein Termin) */
-  locked?: boolean;
-  children?: ReactNode;
-}) {
-  const [last, setLast] = useState<SlotDraft[]>(slots.length ? slots : [todaySlot()]);
-  const on = slots.length > 0;
-  // Aus: die letzten Termine bleiben (unsichtbar) stehen, damit das Zuklappen weich läuft
-  const shown = on ? slots : last;
-  const change = (next: SlotDraft[]) => {
-    if (next.length) setLast(next);
-    onChange(next);
-  };
-  const setSlot = (index: number, slot: SlotDraft) =>
-    change(shown.map((s, i) => (i === index ? slot : s)));
-  const removeSlot = (index: number) => change(shown.filter((_, i) => i !== index));
-  // Neuer Termin: einen Tag nach dem letzten, zur selben Zeit (ohne Kennung: ein neuer)
-  const addSlot = () => {
-    const prev = shown.at(-1) ?? todaySlot();
-    change([
-      ...shown,
-      {
-        plannedDate: addIsoDays(prev.plannedDate, 1),
-        startMinute: prev.startMinute,
-        durationMinutes: prev.durationMinutes,
-      },
-    ]);
-  };
-
-  const summary = on
-    ? `${slotSummary(slots[0]!)}${slots.length > 1 ? ` · ${slots.length} Termine` : ''}`
-    : null;
-
-  return (
-    <ToggleBox
-      title="Termin"
-      summary={summary}
-      on={on}
-      onToggle={(next) => change(next ? last : [])}
-      locked={locked}
-    >
-      {shown.map((slot, i) => (
-        <div key={i} className="slot-section">
-          {shown.length > 1 && (
-            <div className="slot-section-head">
-              <span>Termin {i + 1}</span>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={`Termin ${i + 1} entfernen`}
-                onClick={() => removeSlot(i)}
-              >
-                <XIcon className="icon-sm" aria-hidden />
-              </button>
-            </div>
-          )}
-          <SlotFields value={slot} onChange={(next) => setSlot(i, next)} />
-        </div>
-      ))}
-      {shown.length < MAX_SLOTS && (
-        <button type="button" className="slot-add" onClick={addSlot}>
-          <PlusIcon className="icon-sm" weight="bold" aria-hidden /> Weiteren Termin hinzufügen
-        </button>
-      )}
-      {children}
-    </ToggleBox>
-  );
-}
+/** Hinweis, wenn eine Aufgabe über mehrere Tage gehen soll (das können nur reine Termine) */
+export const MULTI_DAY_TASK =
+  'Eine Aufgabe endet am selben Tag. Über mehrere Tage gehen nur Termine ohne „Aufgabe“.';
 
 function SlotFields({
   value,
   onChange,
+  multiDay,
 }: {
   value: SlotDraft;
   onChange: (value: SlotDraft) => void;
+  multiDay: boolean;
 }) {
-  const { plannedDate, startMinute, durationMinutes } = value;
-  // Kennung und Erinnerungen bleiben erhalten (sonst entstünde ein neuer Termin)
-  const set = (next: Partial<TaskSlot>) => {
-    const result = normalizeSchedule({ ...value, ...next });
-    if (result.ok && result.value.plannedDate) {
-      onChange({ ...value, ...(result.value as TaskSlot) });
-    }
-  };
+  const { plannedDate, startMinute } = value;
   const allDay = startMinute === null;
-  const endMinute = startMinute === null ? null : startMinute + (durationMinutes ?? 0);
+  const end = endOf(value);
+
+  function setStartTime(time: string) {
+    const minute = timeToMinute(time);
+    if (minute === null || startMinute === null) return;
+    // Länge behalten; eine Aufgabe endet spätestens um Mitternacht
+    const next = (end ?? startMinute + DEFAULT_DURATION) + minute - startMinute;
+    onChange(
+      withEnd(
+        { ...value, startMinute: minute },
+        multiDay || value.endDate ? next : Math.min(next, MINUTES_PER_DAY),
+      ),
+    );
+  }
+
+  function setEndTime(time: string) {
+    const minute = timeToMinute(time);
+    if (minute === null || startMinute === null) return onChange(withEnd(value, null));
+    // Mitternacht zählt noch zum Tag davor
+    const days = end === null || end === MINUTES_PER_DAY ? 0 : Math.floor(end / MINUTES_PER_DAY);
+    const next = days * MINUTES_PER_DAY + minute;
+    // Uhrzeit vor dem Beginn: gemeint ist der nächste Tag
+    onChange(withEnd(value, next <= startMinute ? next + MINUTES_PER_DAY : next));
+  }
+
+  function setAllDay(on: boolean) {
+    const days = value.endDate ? daysBetween(plannedDate, value.endDate) : 0;
+    const base: SlotDraft = { ...value, startMinute: null, durationMinutes: null };
+    delete base.endMinute;
+    if (on) return onChange(base);
+    const start = suggestedStart(plannedDate);
+    onChange(
+      withEnd(
+        { ...base, startMinute: start },
+        days * MINUTES_PER_DAY + Math.min(start + DEFAULT_DURATION, MINUTES_PER_DAY),
+      ),
+    );
+  }
 
   return (
     <>
-      <label className="field">
-        <span>Datum</span>
-        <input
-          type="date"
+      <FormRow label="Datum">
+        <DateInput
+          label="Datum"
           value={plannedDate}
-          onChange={(e) => e.target.value && set({ plannedDate: e.target.value })}
+          onChange={(day) => day && onChange(withStartDate(value, day))}
         />
-      </label>
+      </FormRow>
 
-      {!allDay && (
-        <div className="field-pair">
-          <TimeInput
-            label="Beginn"
-            value={minuteToTime(startMinute)}
-            onChange={(time) => {
-              const minute = timeToMinute(time);
-              if (minute === null) return;
-              // Dauer behalten, aber nicht über Mitternacht hinaus
-              const keep = Math.min(durationMinutes ?? DEFAULT_DURATION, MINUTES_PER_DAY - minute);
-              set({ startMinute: minute, durationMinutes: keep || null });
-            }}
-          />
+      <SwitchRow icon={CalendarBlankIcon} label="Ganztägig" checked={allDay} onChange={setAllDay} />
+
+      {startMinute !== null && (
+        <FormRow label="Beginn">
+          <TimeInput label="Beginn" value={minuteToTime(startMinute)} onChange={setStartTime} />
+        </FormRow>
+      )}
+
+      <FormRow label="Ende">
+        <DateInput
+          label="Ende, Datum"
+          value={endDateOf(value)}
+          min={plannedDate}
+          onChange={(day) => day && onChange(withEndDate(value, day))}
+        />
+        {!allDay && (
           <TimeInput
             label="Ende"
-            value={
-              endMinute === null || durationMinutes === null
-                ? ''
-                : minuteToTime(endMinute % MINUTES_PER_DAY)
-            }
-            onChange={(time) => {
-              const minute = timeToMinute(time);
-              // Ende vor dem Beginn: ohne Ende (nur Startzeit)
-              set({
-                durationMinutes:
-                  minute === null || minute <= startMinute ? null : minute - startMinute,
-              });
+            value={end === null ? '' : minuteToTime(end % MINUTES_PER_DAY)}
+            onChange={setEndTime}
+          />
+        )}
+      </FormRow>
+
+      {!multiDay && value.endDate && <Notice tone="warning">{MULTI_DAY_TASK}</Notice>}
+
+      {startMinute !== null && (
+        <div className="list-row form-row">
+          <div className="duration-chips" role="group" aria-label="Dauer">
+            {DURATIONS.map((d) => {
+              const selected = end !== null && end - startMinute === d.minutes;
+              return (
+                <button
+                  key={d.minutes}
+                  type="button"
+                  className={selected ? 'chip selected' : 'chip'}
+                  aria-pressed={selected}
+                  // eine Aufgabe geht nicht über Mitternacht hinaus
+                  disabled={!multiDay && startMinute + d.minutes > MINUTES_PER_DAY}
+                  onClick={() => onChange(withEnd(value, startMinute + d.minutes))}
+                >
+                  {d.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+const monthShort = new Intl.DateTimeFormat('de-DE', { month: 'short' });
+
+/** Kleine Kalenderkachel: Monat und Tag */
+function DateTile({ day }: { day: string }) {
+  const date = localDateTime(day);
+  return (
+    <span className="date-tile" aria-label={date.toLocaleDateString('de-DE')}>
+      <span>{monthShort.format(date).replace('.', '').slice(0, 3)}</span>
+      <strong>{date.getDate()}</strong>
+    </span>
+  );
+}
+
+/**
+ * Alle Termine kompakt untereinander, in zeitlicher Reihenfolge: Kalenderkachel, Tag und Zeit,
+ * darunter Ort und Erinnerung. Antippen öffnet die Detailansicht; am Ende „Termin hinzufügen“.
+ * `children` (eigenständige Erinnerungen) stehen in derselben Karte vor, `footer` („Nur
+ * erinnern“) nach dieser Aktion.
+ */
+export function SlotRows({
+  slots,
+  onOpen,
+  onAdd,
+  children,
+  footer,
+}: {
+  slots: SlotDraft[];
+  onOpen: (index: number) => void;
+  onAdd: () => void;
+  children?: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <FormGroup label="Termine">
+      <ListGroup>
+        {slotOrder(slots).map((i) => {
+          const slot = slots[i]!;
+          const reminders = slot.reminders ?? [];
+          return (
+            <ListRow
+              key={slot.id ?? `neu-${i}`}
+              leading={<DateTile day={slot.plannedDate} />}
+              leadingSize="tile"
+              label={slotLabel(slot)}
+              detail={
+                slot.location || reminders.length > 0 ? (
+                  <span className="slot-meta">
+                    {slot.location && (
+                      <span>
+                        <MapPinIcon className="icon-xs" aria-label="Ort" />
+                        <span>{slot.location}</span>
+                      </span>
+                    )}
+                    {reminders.length > 0 && (
+                      <span>
+                        <BellIcon className="icon-xs" aria-label="Erinnerung" />
+                        <span>{remindersValue(reminders)}</span>
+                      </span>
+                    )}
+                  </span>
+                ) : undefined
+              }
+              onClick={() => onOpen(i)}
+            />
+          );
+        })}
+        {children}
+        {slots.length < MAX_SLOTS && (
+          <ActionRow icon={PlusIcon} onClick={onAdd}>
+            Termin hinzufügen
+          </ActionRow>
+        )}
+        {footer}
+      </ListGroup>
+    </FormGroup>
+  );
+}
+
+/** Ein Termin im Detail: Zeit, darunter Ort und Erinnerung nur für ihn, zuletzt entfernen */
+export function SlotDetail({
+  slot,
+  multiDay,
+  onChange,
+  onRemove,
+  onOpenReminders,
+}: {
+  slot: SlotDraft;
+  /** Darf über mehrere Tage gehen (reine Termine, nicht Aufgaben) */
+  multiDay: boolean;
+  onChange: (slot: SlotDraft) => void;
+  onRemove: () => void;
+  /** Weggelassen: Erinnerungen lassen sich hier nicht bearbeiten („Einplanen“) */
+  onOpenReminders?: () => void;
+}) {
+  return (
+    <>
+      <ListGroup even>
+        <SlotFields value={slot} multiDay={multiDay} onChange={onChange} />
+      </ListGroup>
+      <ListGroup>
+        <FormRow as="label" icon={MapPinIcon} label={plainLabel('Ort')}>
+          <input
+            className="row-input"
+            autoComplete="off"
+            value={slot.location ?? ''}
+            maxLength={300}
+            placeholder="Hinzufügen"
+            enterKeyHint="done"
+            onChange={(e) => onChange({ ...slot, location: e.target.value || null })}
+            onKeyDown={(e) => {
+              // „Fertig“ schließt nur die Tastatur
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              e.currentTarget.blur();
             }}
           />
-        </div>
-      )}
-
-      {!allDay && (
-        <div className="chips duration-chips" role="group" aria-label="Dauer">
-          {DURATIONS.map((d) => (
-            <button
-              key={d.minutes}
-              type="button"
-              className={durationMinutes === d.minutes ? 'chip selected' : 'chip'}
-              aria-pressed={durationMinutes === d.minutes}
-              // nicht über Mitternacht hinaus
-              disabled={startMinute + d.minutes > MINUTES_PER_DAY}
-              onClick={() => set({ durationMinutes: d.minutes })}
-            >
-              {d.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <label className="switch-row">
-        <span>Ganztägig</span>
-        <input
-          type="checkbox"
-          role="switch"
-          className="switch"
-          checked={allDay}
-          onChange={(e) =>
-            set(
-              e.target.checked
-                ? { startMinute: null }
-                : { startMinute: suggestedStart(plannedDate), durationMinutes: DEFAULT_DURATION },
-            )
-          }
-        />
-      </label>
+        </FormRow>
+        {onOpenReminders && (
+          <ListRow
+            icon={BellIcon}
+            label="Erinnerung"
+            value={remindersValue(slot.reminders ?? [])}
+            onClick={onOpenReminders}
+          />
+        )}
+      </ListGroup>
+      <ListGroup>
+        <ActionRow icon={TrashIcon} danger onClick={onRemove}>
+          Termin entfernen
+        </ActionRow>
+      </ListGroup>
     </>
   );
 }
 
 /**
  * „Einplanen“ als eigenes Sheet, z. B. aus einer Zeile der Aufgabenliste oder vom
- * Startbildschirm (Neu planen). Derselbe Kasten wie im Dialog; Schalter aus nimmt alle
- * Termine weg, die Aufgabe bleibt.
+ * Startbildschirm (Neu planen). Ein einzelner Termin steht gleich im Detail da, mehrere als
+ * Übersicht. Ohne Termine bleibt die Aufgabe ungeplant bestehen.
  */
 export function ScheduleSheet({ task, onClose }: { task: TodoDto; onClose: () => void }) {
   const patch = usePatchTodo();
-  const [slots, setSlots] = useState<TaskSlot[]>(() =>
-    task.slots.length ? task.slots : [todaySlot()],
+  const [slots, setSlots] = useState<SlotDraft[]>(() =>
+    task.slots.length ? task.slots : [newSlot([])],
   );
+  const [open, setOpen] = useState<number | null>(null);
+  const back = () => setOpen(null);
   // Nichts eingeplant und nichts geplant gewesen: es gibt nichts zu übernehmen
   const unchanged = slots.length === 0 && task.slots.length === 0;
+  const tooLong = slots.some((s) => s.endDate);
+  const add = () => {
+    setSlots([...slots, newSlot(slots)]);
+    setOpen(slots.length);
+  };
+  const detail = (index: number) => (
+    <SlotDetail
+      slot={slots[index]!}
+      multiDay={false}
+      onChange={(slot) => setSlots(slots.map((s, i) => (i === index ? slot : s)))}
+      onRemove={() => {
+        setSlots(slots.filter((_, i) => i !== index));
+        back();
+      }}
+    />
+  );
 
   return (
-    <Sheet title={`Einplanen: ${task.title}`} open onClose={onClose}>
-      <div className="sheet-form">
-        <ScheduleBox slots={slots} onChange={setSlots} />
-        <FormError error={patch.error} />
-        <button
-          type="button"
-          className="button block"
-          disabled={patch.isPending || unchanged}
-          onClick={() => patch.mutate({ id: task.id, patch: { slots } }, { onSuccess: onClose })}
-        >
-          {slots.length ? 'Übernehmen' : 'Planung entfernen'}
-        </button>
-      </div>
+    <Sheet title={`Einplanen: ${task.title}`} open onClose={onClose} ownHeader>
+      <PageStack
+        page={open === null ? 'main' : `slot-${open}`}
+        depth={open === null ? 0 : 1}
+        onBack={back}
+      >
+        {open === null ? (
+          <>
+            <EntryHeader
+              title="Einplanen"
+              subtitle={task.title}
+              saveLabel={slots.length ? 'Übernehmen' : 'Planung entfernen'}
+              disabled={patch.isPending || unchanged || tooLong}
+              onSave={() => patch.mutate({ id: task.id, patch: { slots } }, { onSuccess: onClose })}
+              onClose={onClose}
+            />
+            {slots.length === 1 ? (
+              <>
+                {detail(0)}
+                <ListGroup>
+                  <ActionRow icon={PlusIcon} onClick={add}>
+                    Termin hinzufügen
+                  </ActionRow>
+                </ListGroup>
+              </>
+            ) : (
+              <SlotRows slots={slots} onOpen={setOpen} onAdd={add} />
+            )}
+            {slots.length === 0 && (
+              <p className="form-hint">Die Aufgabe bleibt ohne Termin in deinen Aufgaben.</p>
+            )}
+            <FormError error={patch.error} />
+          </>
+        ) : (
+          <>
+            <EntryHeader
+              back
+              title="Termin bearbeiten"
+              subtitle={task.title}
+              saveLabel="Übernehmen"
+              onSave={back}
+              onClose={back}
+            />
+            {detail(open)}
+          </>
+        )}
+      </PageStack>
     </Sheet>
   );
 }

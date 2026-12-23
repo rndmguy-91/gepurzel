@@ -1,4 +1,5 @@
-import { BellIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
+import { Fragment } from 'react';
+import { PlusIcon, XIcon } from '@phosphor-icons/react';
 import {
   localIsoDate,
   MAX_REMINDERS,
@@ -9,6 +10,8 @@ import {
   type ReminderDto,
   type ReminderInput,
 } from '@gepurzel/shared';
+import { DateInput } from './DateInput';
+import { ActionRow, FormRow, ListGroup } from './List';
 import { TimeInput } from './TimeInput';
 
 /**
@@ -19,7 +22,35 @@ import { TimeInput } from './TimeInput';
  */
 export type ReminderAnchorKind = 'timed' | 'day' | 'none';
 
-const CUSTOM = 'custom';
+/** Auswahl „festes Datum“ neben den Voreinstellungen */
+export const CUSTOM = 'custom';
+
+/** Erinnerung nach der Wahl einer Voreinstellung (`key`) oder eines festen Datums (CUSTOM) */
+export function applyReminderChoice(
+  current: ReminderInput,
+  key: string,
+  defaultDate: string,
+): ReminderInput {
+  if (key === CUSTOM) {
+    return {
+      ...current,
+      kind: 'ABSOLUTE',
+      offsetMinutes: null,
+      offsetDays: null,
+      date: current.date ?? defaultDate,
+    };
+  }
+  const preset = REMINDER_PRESETS.find((p) => p.key === key);
+  if (!preset) return current;
+  return {
+    ...current,
+    kind: 'RELATIVE',
+    ...preset.rule,
+    date: null,
+    // Uhrzeit gibt es nur bei Erinnerungen in Tagen
+    atMinute: preset.rule.offsetDays != null ? (current.atMinute ?? null) : null,
+  };
+}
 
 /** Neue Erinnerung mit einer passenden Voreinstellung */
 export function defaultReminder(anchor: ReminderAnchorKind, defaultDate: string): ReminderInput {
@@ -43,176 +74,99 @@ export function reminderToInput(r: ReminderDto): ReminderInput {
 }
 
 /**
- * Wiederverwendbare Liste von Erinnerungen (Termin, Aufgabe, Import): je Erinnerung eine
+ * Mehrere Erinnerungen auf einmal (Datenimport) als Zeilen einer Gruppe: je Erinnerung eine
  * Auswahl wie in üblichen Kalendern („15 Min. vorher“, „1 Tag vorher“ …) oder ein fester Tag,
- * bei Tagen optional mit Uhrzeit (leer = ganzer Tag) und ein eigener Text.
- * Ohne Erinnerung steht nur „Erinnerung hinzufügen“ da (= keine Erinnerung).
- * `single`: genau eine Erinnerung bearbeiten (ohne Überschrift, Hinzufügen und Entfernen).
- * `slotLabels`: mehrere Termine – je Erinnerung „Gilt für“ (alle oder ein Termin, `slotIndex`).
- * `hideLabel`: ohne Überschrift (z. B. im Kasten „Erinnerung“, der sie schon trägt).
+ * bei Tagen optional mit Uhrzeit (leer = ganzer Tag) und ein eigener Text. Einzelne
+ * Erinnerungen bearbeitet ReminderDetail (ReminderPages).
  */
 export function ReminderEditor({
   value,
   onChange,
   anchor,
   defaultDate = localIsoDate(new Date()),
-  showText = true,
   textPlaceholder = 'Eigener Text (optional)',
-  single = false,
-  slotLabels = [],
-  hideLabel = false,
 }: {
   value: ReminderInput[];
   onChange: (value: ReminderInput[]) => void;
   anchor: ReminderAnchorKind;
   defaultDate?: string;
-  showText?: boolean;
   textPlaceholder?: string;
-  single?: boolean;
-  slotLabels?: string[];
-  hideLabel?: boolean;
 }) {
   const presets = REMINDER_PRESETS.filter((p) => anchor === 'timed' || !p.timedOnly);
   const set = (index: number, next: ReminderInput) =>
     onChange(value.map((r, i) => (i === index ? next : r)));
 
-  function choose(index: number, current: ReminderInput, key: string) {
-    if (key === CUSTOM) {
-      set(index, {
-        ...current,
-        kind: 'ABSOLUTE',
-        offsetMinutes: null,
-        offsetDays: null,
-        date: current.date ?? defaultDate,
-      });
-      return;
-    }
-    const preset = presets.find((p) => p.key === key);
-    if (!preset) return;
-    set(index, {
-      ...current,
-      kind: 'RELATIVE',
-      ...preset.rule,
-      date: null,
-      // Uhrzeit gibt es nur bei Erinnerungen in Tagen
-      atMinute: preset.rule.offsetDays != null ? (current.atMinute ?? null) : null,
-    });
-  }
-
   return (
-    <div className={single ? 'reminder-editor single' : 'reminder-editor'}>
-      {!single && !hideLabel && (
-        <span className="reminder-editor-label">
-          <BellIcon className="icon-sm" aria-hidden /> Erinnerungen
-        </span>
-      )}
+    <ListGroup even>
       {value.map((r, i) => {
         const preset = reminderPreset(r);
         // Minuten-Vorlauf, der nicht (mehr) passt, z. B. nach „Ganztägig“: als Tage zeigen
         const key =
           r.kind === 'ABSOLUTE' ? CUSTOM : preset && presets.includes(preset) ? preset.key : '';
-        const dayBased = r.kind === 'RELATIVE' && r.offsetDays != null;
+        const absolute = r.kind === 'ABSOLUTE';
+        const dayBased = !absolute && r.offsetDays != null;
         return (
-          <div key={r.id ?? i} className="reminder-item">
-            <div className="reminder-item-row">
-              {anchor !== 'none' ? (
-                <select
-                  aria-label={`Erinnerung ${i + 1}: wann?`}
-                  value={key}
-                  onChange={(e) => choose(i, r, e.target.value)}
-                >
-                  {key === '' && <option value="">Eigener Vorlauf</option>}
-                  {presets.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.label}
-                    </option>
-                  ))}
-                  <option value={CUSTOM}>Benutzerdefiniert (Datum)</option>
-                </select>
-              ) : (
-                <span className="reminder-item-title">Am festen Tag</span>
-              )}
-              {!single && (
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={`Erinnerung ${i + 1} entfernen`}
-                  onClick={() => onChange(value.filter((_, j) => j !== i))}
-                >
-                  <XIcon className="icon-sm" aria-hidden />
-                </button>
-              )}
-            </div>
-
-            {slotLabels.length > 1 && r.kind === 'RELATIVE' && (
+          <Fragment key={r.id ?? i}>
+            <FormRow label={value.length > 1 ? `Erinnerung ${i + 1}` : 'Erinnerung'}>
               <select
-                aria-label={`Erinnerung ${i + 1}: gilt für`}
-                value={r.slotIndex ?? 'all'}
-                onChange={(e) =>
-                  set(i, {
-                    ...r,
-                    slotIndex: e.target.value === 'all' ? null : Number(e.target.value),
-                  })
-                }
+                className="row-select"
+                aria-label={`Erinnerung ${i + 1}: wann?`}
+                value={key}
+                onChange={(e) => set(i, applyReminderChoice(r, e.target.value, defaultDate))}
               >
-                <option value="all">Für jeden Termin</option>
-                {slotLabels.map((label, index) => (
-                  <option key={index} value={index}>
-                    Nur {label}
+                {key === '' && <option value="">Eigener Vorlauf</option>}
+                {presets.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {p.label}
                   </option>
                 ))}
+                <option value={CUSTOM}>Datum und Uhrzeit</option>
               </select>
-            )}
-
-            {r.kind === 'ABSOLUTE' ? (
-              <div className="field-pair">
-                <label className="field">
-                  <span>Datum</span>
-                  <input
-                    type="date"
+              <button
+                type="button"
+                className="icon-button compact"
+                aria-label={`Erinnerung ${i + 1} entfernen`}
+                onClick={() => onChange(value.filter((_, j) => j !== i))}
+              >
+                <XIcon className="icon-sm" aria-hidden />
+              </button>
+            </FormRow>
+            {(absolute || dayBased) && (
+              <FormRow label={absolute ? 'Am' : 'Uhrzeit'}>
+                {absolute && (
+                  <DateInput
+                    label="Datum"
                     value={r.date ?? defaultDate}
-                    onChange={(e) => e.target.value && set(i, { ...r, date: e.target.value })}
+                    onChange={(date) => date && set(i, { ...r, date })}
                   />
-                </label>
-                <TimeInput
-                  label="Uhrzeit"
-                  value={r.atMinute != null ? minuteToTime(r.atMinute) : ''}
-                  onChange={(time) => set(i, { ...r, atMinute: timeToMinute(time) })}
-                />
-              </div>
-            ) : (
-              dayBased && (
+                )}
                 <TimeInput
                   label="Uhrzeit (leer = ganzer Tag)"
                   value={r.atMinute != null ? minuteToTime(r.atMinute) : ''}
                   onChange={(time) => set(i, { ...r, atMinute: timeToMinute(time) })}
                 />
-              )
+              </FormRow>
             )}
-
-            {showText && (
-              <input
-                className="reminder-text"
-                autoComplete="off"
-                aria-label={`Erinnerung ${i + 1}: eigener Text`}
-                placeholder={textPlaceholder}
-                value={r.text ?? ''}
-                maxLength={200}
-                onChange={(e) => set(i, { ...r, text: e.target.value || null })}
-              />
-            )}
-          </div>
+            <input
+              className="list-row text-row"
+              autoComplete="off"
+              aria-label={`Erinnerung ${i + 1}: eigener Text`}
+              placeholder={textPlaceholder}
+              value={r.text ?? ''}
+              maxLength={200}
+              onChange={(e) => set(i, { ...r, text: e.target.value || null })}
+            />
+          </Fragment>
         );
       })}
-      {!single && value.length < MAX_REMINDERS && (
-        <button
-          type="button"
-          className="reminder-add"
+      {value.length < MAX_REMINDERS && (
+        <ActionRow
+          icon={PlusIcon}
           onClick={() => onChange([...value, defaultReminder(anchor, defaultDate)])}
         >
-          <PlusIcon className="icon-sm" weight="bold" aria-hidden /> Erinnerung hinzufügen
-        </button>
+          Erinnerung hinzufügen
+        </ActionRow>
       )}
-    </div>
+    </ListGroup>
   );
 }

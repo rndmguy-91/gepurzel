@@ -291,8 +291,8 @@ export function CalendarPage({ me }: { me: Me }) {
           </button>
           <Menu
             label="Ansicht wählen"
-            triggerClassName="fab secondary"
-            trigger={<CurrentModeIcon className="icon-md" aria-hidden />}
+            triggerClassName="icon-button compact subtle"
+            trigger={<CurrentModeIcon className="icon-sm" aria-hidden />}
             items={MODES}
             value={mode}
             onSelect={(value) =>

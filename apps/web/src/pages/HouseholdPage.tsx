@@ -2,19 +2,22 @@ import { useEffect, useState } from 'react';
 import {
   BookOpenIcon,
   CalendarDotsIcon,
-  CaretRightIcon,
   CookingPotIcon,
   DotsThreeIcon,
   HouseSimpleIcon,
   ListChecksIcon,
   PlusIcon,
+  ShoppingCartIcon,
 } from '@phosphor-icons/react';
-import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { sortByStore, standardCategoryOrder } from '@gepurzel/shared';
+import { addButtonClass } from '../components/AddButton';
 import type { ChipNode } from '../components/ChipNav';
 import { EmptyState } from '../components/EmptyState';
+import { ListGroup, ListRow } from '../components/List';
 import { Menu } from '../components/Menu';
 import { PageToolbar } from '../components/PageToolbar';
+import { Section, SectionAction } from '../components/Section';
 import { useShopping, useShoppingLists } from '../data/hooks';
 import { useSelectedStore } from '../shopping/selectedStore';
 import { ShoppingListSheet } from '../shopping/ShoppingListsPage';
@@ -72,8 +75,8 @@ export function HouseholdPage() {
         action={
           <Menu
             label="Neu anlegen"
-            triggerClassName="fab"
-            trigger={<PlusIcon className="icon-md" weight="bold" aria-hidden />}
+            triggerClassName={addButtonClass}
+            trigger={<PlusIcon className="icon-sm" weight="bold" aria-hidden />}
             actions={[
               {
                 label: 'Neue Einkaufsliste',
@@ -143,42 +146,33 @@ function HouseholdOverview() {
   const openList = () => list && void navigate(`/haushalt/einkauf/${list.id}`);
 
   return (
-    <div className="food-overview">
-      <section className="section" aria-labelledby="next-meal">
-        <h2 id="next-meal" className="section-title">
-          Nächstes Gericht
-        </h2>
+    <div className="page-content">
+      <Section title="Nächstes Gericht">
         {/* Rezepte und Wochenplan folgen: bis dahin der Hinweis, wo das Gericht herkommt */}
-        <Link to="wochenplan" className="card next-meal">
-          <span className="next-meal-icon" aria-hidden>
-            <CookingPotIcon className="icon-lg" />
-          </span>
-          <span className="overview-text">
-            <strong>Noch nichts geplant</strong>
-            <span>Im Wochenplan legt ihr fest, was es diese Woche gibt.</span>
-          </span>
-          <CaretRightIcon className="icon-sm" aria-hidden />
-        </Link>
-      </section>
+        <ListGroup>
+          <ListRow
+            to="wochenplan"
+            icon={CookingPotIcon}
+            label="Noch nichts geplant"
+            detail="Im Wochenplan legt ihr fest, was es diese Woche gibt."
+          />
+        </ListGroup>
+      </Section>
 
       {list && (
-        <section className="section" aria-labelledby="shopping-preview">
-          <div className="section-head">
-            <h2 id="shopping-preview" className="section-title">
-              Einkauf{lists.length > 1 ? ` · ${list.name}` : ''}
-            </h2>
-            <Link to="einkauf" className="section-link">
-              Alle Listen
-            </Link>
-          </div>
+        <Section
+          title={`Einkauf${lists.length > 1 ? ` · ${list.name}` : ''}`}
+          action={<SectionAction to="einkauf">Alle Listen</SectionAction>}
+        >
           {open.length === 0 ? (
-            <button type="button" className="card next-meal" onClick={openList}>
-              <span className="overview-text">
-                <strong>Alles eingekauft</strong>
-                <span>Antippen, um etwas auf die Liste zu setzen.</span>
-              </span>
-              <CaretRightIcon className="icon-sm" aria-hidden />
-            </button>
+            <ListGroup>
+              <ListRow
+                icon={ShoppingCartIcon}
+                label="Alles eingekauft"
+                detail="Antippen, um etwas auf die Liste zu setzen."
+                onClick={openList}
+              />
+            </ListGroup>
           ) : (
             <div className="shop-grid">
               {open.slice(0, PREVIEW_TILES).map((item) => (
@@ -186,11 +180,11 @@ function HouseholdOverview() {
               ))}
               <button
                 type="button"
-                className="shop-tile shop-more"
+                className="shop-tile"
                 onClick={openList}
                 aria-label={`${list.name} öffnen, ${open.length} Artikel offen`}
               >
-                <span className="shop-initial" aria-hidden>
+                <span className="article-badge" aria-hidden>
                   <DotsThreeIcon weight="bold" />
                 </span>
                 <span className="shop-name">
@@ -199,7 +193,7 @@ function HouseholdOverview() {
               </button>
             </div>
           )}
-        </section>
+        </Section>
       )}
     </div>
   );

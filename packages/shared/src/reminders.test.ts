@@ -112,6 +112,7 @@ function reminder(rest: Partial<ReminderDto> & { fireAt: string }): ReminderDto 
     fireMinute: null,
     acknowledgedAt: null,
     acknowledgedById: null,
+    personIds: [],
     source: 'MANUAL',
     anchor: {
       type: 'none',

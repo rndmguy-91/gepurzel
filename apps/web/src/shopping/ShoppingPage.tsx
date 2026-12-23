@@ -16,6 +16,7 @@ import { Navigate, useParams } from 'react-router';
 import { Composer, keepFocus } from '../components/Composer';
 import { EmptyState } from '../components/EmptyState';
 import { FormError } from '../components/FormError';
+import { ListGroup, ListRow } from '../components/List';
 import {
   useAddShoppingItem,
   useShopping,
@@ -36,27 +37,30 @@ export function ArticleBadge({ name }: { name: string }) {
   // nachgeschlagen wird (die Lint-Regel würde sonst eine „neu erzeugte“ Komponente vermuten)
   const icon = articleIcon(name);
   return (
-    <span className="shop-initial" aria-hidden>
+    <span className="article-badge" aria-hidden>
       {icon ? createElement(icon) : name.charAt(0).toUpperCase()}
     </span>
   );
 }
 
+const itemLabel = (item: ShoppingItemDto) =>
+  `${item.name}${item.quantity ? `, ${item.quantity}` : ''}${item.done ? ', wieder hinzufügen' : ', gekauft'}`;
+
 /** Zeile der Listenansicht: Icon/Buchstabe in Kategorienfarbe, Name, Menge rechts. */
 export function ItemRow({ item, onClick }: { item: ShoppingItemDto; onClick: () => void }) {
   return (
     <li>
-      <button
-        type="button"
-        className={item.done ? 'shop-row done' : 'shop-row'}
+      <ListRow
+        done={item.done}
         data-category={item.category}
+        leading={<ArticleBadge name={item.name} />}
+        leadingSize="badge"
+        label={item.name}
+        value={item.quantity}
+        chevron={false}
         onClick={onClick}
-        aria-label={`${item.name}${item.quantity ? `, ${item.quantity}` : ''}${item.done ? ', wieder hinzufügen' : ', gekauft'}`}
-      >
-        <ArticleBadge name={item.name} />
-        <span className="shop-row-name">{item.name}</span>
-        {item.quantity && <span className="shop-row-quantity">{item.quantity}</span>}
-      </button>
+        aria-label={itemLabel(item)}
+      />
     </li>
   );
 }
@@ -76,11 +80,11 @@ function Items({
 }) {
   if (view === 'liste') {
     return (
-      <ul className="shop-rows">
+      <ListGroup as="ul">
         {items.map((item) => (
           <ItemRow key={item.id} item={item} onClick={() => onItemClick(item)} />
         ))}
-      </ul>
+      </ListGroup>
     );
   }
   return (
@@ -104,7 +108,7 @@ export function ItemTile({ item, onClick }: { item: ShoppingItemDto; onClick: ()
       data-category={item.category}
       title={shoppingCategories[item.category]}
       onClick={onClick}
-      aria-label={`${item.name}${item.quantity ? `, ${item.quantity}` : ''}${item.done ? ', wieder hinzufügen' : ', gekauft'}`}
+      aria-label={itemLabel(item)}
     >
       <ArticleBadge name={item.name} />
       <span className="shop-name">{item.name}</span>
@@ -119,7 +123,7 @@ export function ItemTile({ item, onClick }: { item: ShoppingItemDto; onClick: ()
  * - Vorschläge antippen fügt sofort hinzu
  * - Danach erscheinen passende Mengen für den gerade hinzugefügten Artikel (optional)
  * - Unbekannte Artikel merkt sich der Haushalt; einmal nach der Kategorie gefragt
- * Artikel stehen als farbige Kacheln in der Laufreihenfolge des gewählten Markts,
+ * Artikel stehen als Kacheln in der Laufreihenfolge des gewählten Markts,
  * Antippen = gekauft.
  */
 export function ShoppingPage() {
@@ -229,7 +233,7 @@ export function ShoppingPage() {
   }
 
   return (
-    <div className="shopping has-composer">
+    <div className="page-content has-composer">
       {/* Einstellungen dieser Liste: Ansicht links, Markt (Sortierung) rechts */}
       <div className="shop-toolbar">
         <div className="segmented" role="group" aria-label="Ansicht">
@@ -268,8 +272,8 @@ export function ShoppingPage() {
       )}
 
       {recent.length > 0 && (
-        <details className="section shop-recent">
-          <summary>Zuletzt gekauft ({recent.length})</summary>
+        <details className="section">
+          <summary className="text-button">Zuletzt gekauft ({recent.length})</summary>
           <Items
             items={recent}
             view={view}
@@ -280,7 +284,7 @@ export function ShoppingPage() {
         </details>
       )}
 
-      {/* Eingabe fest unten wie die KI-Leiste; Vorschläge und Mengen erscheinen darüber */}
+      {/* Eingabe fest unten im Stil der KI-Eingabe; Vorschläge und Mengen erscheinen darüber */}
       <Composer
         inputRef={input}
         value={text}
@@ -296,28 +300,26 @@ export function ShoppingPage() {
           (showSuggestions || showQuestions || add.error) && (
             <>
               {showSuggestions && (
-                <div className="shop-suggestions" aria-label="Vorschläge, antippen fügt hinzu">
+                <div className="chips" aria-label="Vorschläge, antippen fügt hinzu">
                   {suggestions.map((s) => (
                     <button
                       key={s.name}
                       type="button"
-                      className="shop-suggestion"
+                      className="chip with-badge"
                       data-category={s.category}
                       onPointerDown={keepFocus}
                       onClick={() => addItem(s.name, parsed.quantity)}
                     >
                       <ArticleBadge name={s.name} />
                       {s.name}
-                      {parsed.quantity && (
-                        <span className="shop-suggestion-qty">{parsed.quantity}</span>
-                      )}
+                      {parsed.quantity && <span className="muted">{parsed.quantity}</span>}
                     </button>
                   ))}
                 </div>
               )}
               {showQuestions && lastAdded.askCategory && (
-                <div className="shop-quantity-bar">
-                  <span className="shop-quantity-label">
+                <div className="composer-question">
+                  <span>
                     <strong>{lastAdded.item.name}</strong> ist neu. In welche Kategorie?
                   </span>
                   <div className="chips scroll-row">
@@ -325,12 +327,12 @@ export function ShoppingPage() {
                       <button
                         key={category}
                         type="button"
-                        className="chip category-chip"
+                        className="chip"
                         data-category={category}
                         onPointerDown={keepFocus}
                         onClick={() => setCategory(category)}
                       >
-                        <span className="shop-swatch" aria-hidden />
+                        <span className="color-dot" aria-hidden />
                         {shoppingCategories[category]}
                       </button>
                     ))}
@@ -338,8 +340,8 @@ export function ShoppingPage() {
                 </div>
               )}
               {showQuestions && lastAdded.askQuantity && (
-                <div className="shop-quantity-bar">
-                  <span className="shop-quantity-label">
+                <div className="composer-question">
+                  <span>
                     Menge für <strong>{lastAdded.item.name}</strong>?
                   </span>
                   <div className="chips">

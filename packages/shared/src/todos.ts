@@ -37,6 +37,8 @@ export type TaskSlot = {
   plannedDate: string;
   startMinute: number | null;
   durationMinutes: number | null;
+  /** Ort dieses Termins; weggelassen bleibt er beim Ändern, wie er ist */
+  location?: string | null;
 };
 
 /** Höchstzahl Termine je Aufgabe */
@@ -51,6 +53,7 @@ const slotSchema = z
     /** Startzeit in Minuten ab 0 Uhr (lokal) */
     startMinute: minuteOfDay.nullish(),
     durationMinutes: duration.nullish(),
+    location: z.string().trim().max(300).nullish(),
   })
   .superRefine((value, ctx) => {
     const result = normalizeSchedule({
@@ -123,6 +126,7 @@ export function normalizeSlots(
     plannedDate: string;
     startMinute?: number | null;
     durationMinutes?: number | null;
+    location?: string | null;
   }>,
 ): { ok: true; value: TaskSlot[] } | { ok: false; error: string } {
   const result: TaskSlot[] = [];
@@ -134,8 +138,12 @@ export function normalizeSlots(
       durationMinutes: slot.durationMinutes ?? null,
     });
     if (!one.ok) return one;
-    const value = { ...(slot.id ? { id: slot.id } : {}), ...(one.value as TaskSlot) };
-    const key = `${value.plannedDate}|${value.startMinute}|${value.durationMinutes}`;
+    const value: TaskSlot = {
+      ...(slot.id ? { id: slot.id } : {}),
+      ...(one.value as TaskSlot),
+      ...(slot.location !== undefined ? { location: slot.location || null } : {}),
+    };
+    const key = slotKey(value);
     if (seen.has(key)) continue;
     seen.add(key);
     result.push(value);
@@ -143,6 +151,10 @@ export function normalizeSlots(
   result.sort(compareSlots);
   return { ok: true, value: result };
 }
+
+/** Gleiche Zeit am selben Ort = derselbe Termin (doppelte werden zusammengefasst) */
+export const slotKey = (s: TaskSlot) =>
+  `${s.plannedDate}|${s.startMinute}|${s.durationMinutes}|${s.location ?? ''}`;
 
 /** Nach Tag, ganztägig zuerst, dann nach Uhrzeit */
 export function compareSlots(a: TaskSlot, b: TaskSlot): number {

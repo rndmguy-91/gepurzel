@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   normalizeSlots,
+  slotKey,
   todoInputSchema,
   todoUpdateSchema,
   type TaskSlot,
@@ -35,12 +36,15 @@ const slotToDto = (slot: TodoSlot): TaskSlot => ({
   plannedDate: dayFromDb(slot.plannedDate)!,
   startMinute: slot.startMinute,
   durationMinutes: slot.durationMinutes,
+  location: slot.location,
 });
 
 const slotFields = (s: TaskSlot) => ({
   plannedDate: dayToDb(s.plannedDate)!,
   startMinute: s.startMinute,
   durationMinutes: s.durationMinutes,
+  // undefined: beim Ändern bleibt der Ort
+  location: s.location,
 });
 
 /**
@@ -54,18 +58,18 @@ function prepareSlots(
     plannedDate: string;
     startMinute?: number | null;
     durationMinutes?: number | null;
+    location?: string | null;
   }>,
   known: Set<string>,
 ) {
   const withIds = raw.map((s) => ({ ...s, id: s.id && known.has(s.id) ? s.id : randomUUID() }));
   const normalized = normalizeSlots(withIds);
   if (!normalized.ok) throw new BadRequestException(normalized.error);
-  const keyOf = (s: TaskSlot) => `${s.plannedDate}|${s.startMinute}|${s.durationMinutes}`;
-  const kept = new Map(normalized.value.map((s) => [keyOf(s), s.id!]));
+  const kept = new Map(normalized.value.map((s) => [slotKey(s), s.id!]));
   // Position in der Eingabe → Kennung des (ggf. zusammengefassten) Termins
   const slotIds = withIds.map((s) => {
     const one = normalizeSlots([s]);
-    return one.ok && one.value[0] ? (kept.get(keyOf(one.value[0])) ?? s.id) : s.id;
+    return one.ok && one.value[0] ? (kept.get(slotKey(one.value[0])) ?? s.id) : s.id;
   });
   return { slots: normalized.value, slotIds };
 }
@@ -128,6 +132,15 @@ export class TodosService {
     return rows.map(toTodoDto).sort(byFirstSlot);
   }
 
+  async byIds(householdId: string, ids: string[]): Promise<TodoDto[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.todo.findMany({
+      where: { householdId, id: { in: ids } },
+      include: withSlots,
+    });
+    return rows.map(toTodoDto);
+  }
+
   /** Eingeplante Aufgaben zwischen zwei Tagen (einschließlich), erledigte eingeschlossen: Kalender */
   async scheduled(householdId: string, from: string, to: string): Promise<TodoDto[]> {
     if (from > to) throw new BadRequestException('Der Zeitraum ist ungültig');
@@ -145,8 +158,16 @@ export class TodosService {
 
   /** Alle Aufgaben eines Termins (Checkliste im Termin), auch ältere erledigte */
   async forEvent(householdId: string, eventId: string): Promise<TodoDto[]> {
+    // Bei einem Eintrag mit mehreren Terminen gilt die Checkliste für alle zusammen
+    const event = await this.prisma.calendarEvent.findFirst({
+      where: { id: eventId, householdId },
+      select: { groupId: true },
+    });
     const rows = await this.prisma.todo.findMany({
-      where: { householdId, eventId },
+      where: {
+        householdId,
+        ...(event?.groupId ? { event: { groupId: event.groupId } } : { eventId }),
+      },
       include: withSlots,
       orderBy: { createdAt: 'asc' },
     });

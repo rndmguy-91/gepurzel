@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { BellIcon, FileArrowUpIcon, WarningCircleIcon } from '@phosphor-icons/react';
+import { BellIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import {
   ICS_MAX_BYTES,
   minuteToTime,
@@ -12,11 +12,14 @@ import {
   type TodoColor,
 } from '@gepurzel/shared';
 import { ColorSwatches } from '../components/ColorSwatches';
+import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
+import { ActionRow, FormGroup, ListGroup, ListRow, OptionRow, SwitchRow } from '../components/List';
+import { Notice } from '../components/Notice';
 import { ReminderEditor } from '../components/ReminderEditor';
+import { Section } from '../components/Section';
 import { useIcsImport, useIcsPreview, useImportSources } from '../data/hooks';
 import { formatShortDate, fromIsoDate } from '../lib/dates';
-import { plainLabel } from '../lib/noAutofill';
 
 const STATUS_LABELS: Record<IcsEntryStatus, string> = {
   new: 'Neu',
@@ -150,9 +153,8 @@ export function ImportPage() {
   const entries = data ? (showAll ? data.entries : data.entries.slice(0, PREVIEW_ROWS)) : [];
 
   return (
-    <div className="account-page import-page">
-      <section className="section">
-        <h2 className="section-title">Kalenderdatei (ICS)</h2>
+    <div className="page-content">
+      <Section title="Kalenderdatei (ICS)">
         <p className="muted">
           Zum Beispiel Müllabfuhr, Feiertage, Geburtstage oder Vereinstermine. Vor dem Import siehst
           du eine Vorschau; erneutes Importieren legt nichts doppelt an.
@@ -164,83 +166,64 @@ export function ImportPage() {
           className="visually-hidden"
           onChange={(e) => void onFile(e)}
         />
-        <button
-          type="button"
-          className="button secondary block"
-          onClick={() => fileInput.current?.click()}
-        >
-          <FileArrowUpIcon className="icon-md" aria-hidden />
-          {file ? `${file.name} – andere Datei wählen` : 'ICS-Datei wählen'}
-        </button>
+        <ListGroup>
+          <ActionRow icon={FileArrowUpIcon} onClick={() => fileInput.current?.click()}>
+            {file ? `${file.name} – andere Datei wählen` : 'ICS-Datei wählen'}
+          </ActionRow>
+        </ListGroup>
         <FormError error={fileError} />
-      </section>
+        {result && !file && (
+          <Notice tone="success">
+            Importiert: {result.created} neu, {result.updated} aktualisiert, {result.unchanged}{' '}
+            unverändert.
+          </Notice>
+        )}
+      </Section>
 
       {file && (
-        <section className="section import-settings">
-          <h2 className="section-title">Einstellungen</h2>
-          <label className="field">
-            <span>{plainLabel('Name der Quelle')}</span>
-            <input
-              autoComplete="off"
+        <Section title="Einstellungen">
+          <ListGroup>
+            <Field
+              label="Name der Quelle"
               value={sourceName}
               maxLength={100}
               placeholder={data?.calendarName ?? 'z. B. Müllabfuhr 2027'}
               onChange={(e) => setSourceName(e.target.value)}
             />
-          </label>
-
-          <div className="field">
-            <span>Anlegen als</span>
-            <div className="chips" role="group" aria-label="Anlegen als">
-              {(['event', 'task', 'both'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className={target === t ? 'chip selected' : 'chip'}
-                  aria-pressed={target === t}
-                  onClick={() => setTarget(t)}
-                >
-                  {TARGET_LABELS[t]}
-                </button>
-              ))}
-            </div>
-            <small className="field-hint">{TARGET_HINTS[target]}</small>
-          </div>
-
-          <label className="switch-row">
-            <span>Alle ganztägig anlegen</span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="switch"
-              checked={allDay}
-              onChange={(e) => setAllDay(e.target.checked)}
-            />
-          </label>
-          <label className="switch-row">
-            <span>Vergangene Einträge übernehmen</span>
-            <input
-              type="checkbox"
-              role="switch"
-              className="switch"
+            <SwitchRow label="Alle ganztägig anlegen" checked={allDay} onChange={setAllDay} />
+            <SwitchRow
+              label="Vergangene Einträge übernehmen"
               checked={includePast}
-              onChange={(e) => setIncludePast(e.target.checked)}
+              onChange={setIncludePast}
             />
-          </label>
-
-          <ReminderEditor
-            anchor={allDay ? 'day' : 'timed'}
-            value={reminders}
-            onChange={setReminders}
-            textPlaceholder="Eigener Text (sonst je Kategorie oder Titel)"
-          />
-        </section>
+          </ListGroup>
+          <FormGroup label="Anlegen als">
+            <ListGroup role="radiogroup" aria-label="Anlegen als">
+              {(['event', 'task', 'both'] as const).map((t) => (
+                <OptionRow
+                  key={t}
+                  label={TARGET_LABELS[t]}
+                  detail={TARGET_HINTS[t]}
+                  selected={target === t}
+                  onClick={() => setTarget(t)}
+                />
+              ))}
+            </ListGroup>
+          </FormGroup>
+          <FormGroup label="Erinnerungen">
+            <ReminderEditor
+              anchor={allDay ? 'day' : 'timed'}
+              value={reminders}
+              onChange={setReminders}
+              textPlaceholder="Eigener Text (sonst je Kategorie oder Titel)"
+            />
+          </FormGroup>
+        </Section>
       )}
 
       {file && data && data.categories.length > 0 && (
-        <section className="section">
-          <h2 className="section-title">Kategorien</h2>
-          <ul className="import-categories">
+        <Section title="Kategorien">
+          <ListGroup as="ul">
             {data.categories.map((c) => {
               const state = categories[c.key] ?? {
                 include: true,
@@ -248,35 +231,35 @@ export function ImportPage() {
                 reminderText: '',
               };
               return (
-                <li
-                  key={c.key}
-                  className={state.include ? 'import-category' : 'import-category off'}
-                >
-                  <label className="switch-row">
-                    <span>
-                      <span className="color-dot" data-color={state.color ?? 'none'} aria-hidden />
-                      {c.key}
-                      <small> · {c.count}</small>
-                    </span>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      className="switch"
-                      aria-label={`${c.key} importieren`}
-                      checked={state.include}
-                      onChange={(e) => setCategory(c.key, { include: e.target.checked })}
-                    />
-                  </label>
+                <li key={c.key}>
+                  <SwitchRow
+                    label={
+                      <>
+                        <span
+                          className="color-dot"
+                          data-color={state.color ?? 'none'}
+                          aria-hidden
+                        />
+                        {c.key}
+                      </>
+                    }
+                    detail={c.count === 1 ? '1 Eintrag' : `${c.count} Einträge`}
+                    switchLabel={`${c.key} importieren`}
+                    checked={state.include}
+                    onChange={(include) => setCategory(c.key, { include })}
+                  />
                   {state.include && (
                     <>
-                      <ColorSwatches
-                        label={`Farbe für ${c.key}`}
-                        value={state.color}
-                        onChange={(color) => setCategory(c.key, { color })}
-                      />
+                      <div className="list-row">
+                        <ColorSwatches
+                          label={`Farbe für ${c.key}`}
+                          value={state.color}
+                          onChange={(color) => setCategory(c.key, { color })}
+                        />
+                      </div>
                       {reminders.length > 0 && (
                         <input
-                          className="reminder-text"
+                          className="list-row text-row"
                           autoComplete="off"
                           aria-label={`Erinnerungstext für ${c.key}`}
                           placeholder={`Erinnerungstext (sonst „${c.key}“)`}
@@ -290,62 +273,61 @@ export function ImportPage() {
                 </li>
               );
             })}
-          </ul>
-        </section>
+          </ListGroup>
+        </Section>
       )}
 
       {file && (
-        <section className="section">
-          <h2 className="section-title">Vorschau</h2>
+        <Section
+          title="Vorschau"
+          action={
+            data && !showAll && data.entries.length > PREVIEW_ROWS ? (
+              <button type="button" className="text-button" onClick={() => setShowAll(true)}>
+                Alle {data.entries.length}
+              </button>
+            ) : undefined
+          }
+        >
           <FormError error={preview.error} />
           {counts && (
-            <div className="import-counts">
-              {(['new', 'changed', 'unchanged', 'past', 'excluded'] as const)
-                .filter((s) => counts[s] > 0)
-                .map((s) => (
-                  <span key={s} className="tag" data-status={s}>
-                    {STATUS_LABELS[s]}: {counts[s]}
-                  </span>
-                ))}
-              {counts.invalid > 0 && (
-                <span className="tag" data-status="invalid">
-                  Nicht lesbar: {counts.invalid}
-                </span>
-              )}
-            </div>
+            <p className="muted">
+              {[
+                ...(['new', 'changed', 'unchanged', 'past', 'excluded'] as const)
+                  .filter((s) => counts[s] > 0)
+                  .map((s) => `${STATUS_LABELS[s]}: ${counts[s]}`),
+                ...(counts.invalid > 0 ? [`Nicht lesbar: ${counts.invalid}`] : []),
+              ].join(' · ')}
+            </p>
           )}
 
-          {data && data.problems.length > 0 && (
-            <ul className="import-problems">
-              {data.problems.map((p, i) => (
-                <li key={i}>
-                  <WarningCircleIcon className="icon-sm" aria-hidden />
-                  <span>
-                    <strong>{p.title}</strong> {p.message}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {data?.problems.map((p, i) => (
+            <Notice key={i} tone="warning">
+              <strong>{p.title}</strong> {p.message}
+            </Notice>
+          ))}
 
           {entries.length > 0 && (
-            <ul className="list import-entries">
+            <ListGroup as="ul">
               {entries.map((e) => (
                 <li key={e.key}>
-                  <div className={`list-row import-entry ${e.status}`}>
-                    <span className="import-entry-date">
-                      {dayLabel(e.date)}
-                      <small>
+                  <ListRow
+                    // Nichts zu tun (vorhanden, vergangen, ausgelassen): zurückhaltend
+                    className={e.status === 'new' || e.status === 'changed' ? undefined : 'quiet'}
+                    overline={
+                      <span className="row-time">
+                        {dayLabel(e.date)},{' '}
                         {e.startMinute === null ? 'ganztägig' : minuteToTime(e.startMinute)}
-                      </small>
-                    </span>
-                    <span className="list-row-text">
-                      <span>
+                      </span>
+                    }
+                    label={
+                      <>
                         <span className="color-dot" data-color={e.color ?? 'none'} aria-hidden />
                         {e.title}
-                      </span>
-                      {e.reminders.length > 0 && (
-                        <small>
+                      </>
+                    }
+                    detail={
+                      e.reminders.length > 0 && (
+                        <>
                           <BellIcon className="icon-xs" aria-hidden />{' '}
                           {e.reminders
                             .map(
@@ -353,98 +335,78 @@ export function ImportPage() {
                                 `${dayLabel(r.fireDate)}${r.fireMinute === null ? '' : ` ${minuteToTime(r.fireMinute)}`}: ${r.text}`,
                             )
                             .join(' · ')}
-                        </small>
-                      )}
-                    </span>
-                    <span className="tag">{STATUS_LABELS[e.status]}</span>
-                  </div>
+                        </>
+                      )
+                    }
+                    value={
+                      <span className={e.status === 'new' ? 'badge accent' : 'badge'}>
+                        {STATUS_LABELS[e.status]}
+                      </span>
+                    }
+                  />
                 </li>
               ))}
-            </ul>
-          )}
-          {data && !showAll && data.entries.length > PREVIEW_ROWS && (
-            <button type="button" className="section-link" onClick={() => setShowAll(true)}>
-              Alle {data.entries.length} Einträge zeigen
-            </button>
+            </ListGroup>
           )}
           {data?.truncated && (
-            <small className="field-hint">
+            <Notice>
               Die Datei enthält mehr Einträge, als angezeigt bzw. übernommen werden können.
-            </small>
+            </Notice>
           )}
 
           {counts && counts.changed > 0 && (
-            <label className="switch-row">
-              <span>
-                Geänderte Einträge aktualisieren
-                <small>Nur Titel, Zeit, Ort und Notiz – Erledigt und Erinnerungen bleiben.</small>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                className="switch"
+            <ListGroup>
+              <SwitchRow
+                label="Geänderte Einträge aktualisieren"
+                detail="Nur Titel, Zeit, Ort und Notiz – Erledigt und Erinnerungen bleiben."
                 checked={updateChanged}
-                onChange={(e) => setUpdateChanged(e.target.checked)}
+                onChange={setUpdateChanged}
               />
-            </label>
+            </ListGroup>
           )}
 
           <FormError error={commit.error} />
-          {
-            <button
-              type="button"
-              className="button block"
-              disabled={!config || !data || toWrite === 0 || commit.isPending || preview.isPending}
-              onClick={() =>
-                config &&
-                commit.mutate(config, {
-                  onSuccess: (r) => {
-                    setResult(r);
-                    setData(null);
-                    setFile(null);
-                  },
-                })
-              }
-            >
-              {toWrite === 0
-                ? 'Nichts zu importieren'
-                : `${toWrite} ${toWrite === 1 ? 'Eintrag' : 'Einträge'} importieren`}
-            </button>
-          }
-        </section>
-      )}
-
-      {result && !file && (
-        <p className="hint import-result">
-          Importiert: {result.created} neu, {result.updated} aktualisiert, {result.unchanged}{' '}
-          unverändert.
-        </p>
+          <button
+            type="button"
+            className="button block"
+            disabled={!config || !data || toWrite === 0 || commit.isPending || preview.isPending}
+            onClick={() =>
+              config &&
+              commit.mutate(config, {
+                onSuccess: (r) => {
+                  setResult(r);
+                  setData(null);
+                  setFile(null);
+                },
+              })
+            }
+          >
+            {toWrite === 0
+              ? 'Nichts zu importieren'
+              : `${toWrite} ${toWrite === 1 ? 'Eintrag' : 'Einträge'} importieren`}
+          </button>
+        </Section>
       )}
 
       {sources.data && sources.data.length > 0 && (
-        <section className="section">
-          <h2 className="section-title">Bisherige Importe</h2>
-          <ul className="list">
+        <Section title="Bisherige Importe">
+          <ListGroup as="ul">
             {sources.data.map((s) => (
               <li key={s.id}>
-                <div className="list-row">
-                  <span className="list-row-text">
-                    {s.name}
-                    <small>
-                      {[
-                        s.events ? `${s.events} Termine` : null,
-                        s.todos ? `${s.todos} Aufgaben` : null,
-                        `zuletzt ${formatShortDate.format(new Date(s.lastImportedAt))}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </small>
-                  </span>
-                </div>
+                <ListRow
+                  label={s.name}
+                  detail={[
+                    s.events ? `${s.events} Termine` : null,
+                    s.todos ? `${s.todos} Aufgaben` : null,
+                    `zuletzt ${formatShortDate.format(new Date(s.lastImportedAt))}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                />
               </li>
             ))}
-          </ul>
-        </section>
+          </ListGroup>
+        </Section>
       )}
     </div>
   );

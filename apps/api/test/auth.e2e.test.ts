@@ -1231,6 +1231,159 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
     });
   });
 
+  describe('Ort je Termin und Erinnerung für Personen', () => {
+    const send = async <T>(method: string, path: string, body: unknown) => {
+      const res = await fetch(`${BASE}${path}`, json(method, body, ownerCookie));
+      return { status: res.status, body: (await res.json()) as T };
+    };
+    type Slot = { id: string; plannedDate: string; location: string | null };
+    type Task = { id: string; slots: Slot[] };
+
+    it('speichert den Ort je Termin und behält ihn, wenn er beim Ändern fehlt', async () => {
+      const day = { startMinute: 600, durationMinutes: 60 };
+      const created = await send<Task>('POST', '/todos', {
+        title: 'Material holen',
+        slots: [
+          { plannedDate: '2027-03-01', ...day, location: 'Baumarkt' },
+          { plannedDate: '2027-03-02', ...day },
+        ],
+      });
+      expect(created.body.slots.map((s) => s.location)).toEqual(['Baumarkt', null]);
+      const [first, second] = created.body.slots;
+      const moved = await send<Task>('PATCH', `/todos/${created.body.id}`, {
+        slots: [
+          { id: first!.id, plannedDate: '2027-03-05', ...day },
+          { id: second!.id, plannedDate: '2027-03-02', ...day, location: 'Garage' },
+        ],
+      });
+      expect(moved.body.slots.map((s) => [s.plannedDate, s.location])).toEqual([
+        ['2027-03-02', 'Garage'],
+        ['2027-03-05', 'Baumarkt'],
+      ]);
+    });
+
+    it('merkt sich bei eigenständigen Erinnerungen, für wen sie sind', async () => {
+      const me = (await (
+        await fetch(`${BASE}/auth/me`, { headers: { cookie: ownerCookie } })
+      ).json()) as { user: { id: string } };
+      const rule = { kind: 'ABSOLUTE', date: '2027-03-01', text: 'Filter wechseln' };
+      const created = await send<{ id: string; personIds: string[] }>('POST', '/reminders', {
+        ...rule,
+        personIds: [me.user.id],
+      });
+      expect(created.body.personIds).toEqual([me.user.id]);
+      // Ohne Angabe bleibt die Zuordnung
+      const same = await send<{ personIds: string[] }>(
+        'PATCH',
+        `/reminders/${created.body.id}`,
+        rule,
+      );
+      expect(same.body.personIds).toEqual([me.user.id]);
+      // Fremde Personen werden abgelehnt
+      const foreign = await send('POST', '/reminders', {
+        ...rule,
+        personIds: ['00000000-0000-4000-8000-000000000000'],
+      });
+      expect(foreign.status).toBe(400);
+    });
+  });
+
+  describe('Eintrag mit mehreren Terminen', () => {
+    type Ev = { id: string; title: string; location: string | null; groupId: string | null };
+    type Entry = { events: Ev[]; reminders: { eventId: string; offsetMinutes: number | null }[] };
+    const get = async <T>(path: string) =>
+      (await (await fetch(`${BASE}${path}`, { headers: { cookie: ownerCookie } })).json()) as T;
+    const save = (body: unknown) => fetch(`${BASE}/events/entry`, json('PUT', body, ownerCookie));
+    const at = (day: string, hour: number) => ({
+      startsAt: `${day}T${String(hour).padStart(2, '0')}:00:00.000Z`,
+      endsAt: `${day}T${String(hour + 1).padStart(2, '0')}:00:00.000Z`,
+    });
+    const remind = (offsetMinutes: number) => [{ kind: 'RELATIVE', offsetMinutes }];
+
+    it('bearbeitet alle Termine gemeinsam, Ort und Erinnerung je Termin', async () => {
+      const me = await get<{ user: { id: string } }>('/auth/me');
+      const common = { title: 'Sofa aussuchen', participantIds: [me.user.id] };
+      const res = await save({
+        ...common,
+        events: [
+          { ...at('2027-04-01', 14), location: 'Koblenz', reminders: remind(30) },
+          { ...at('2027-04-05', 10), location: 'Bonn', reminders: remind(60) },
+        ],
+      });
+      expect(res.status).toBe(200);
+      const [first, second] = (await res.json()) as Ev[];
+      expect(first!.groupId).toBeTruthy();
+      expect(second!.groupId).toBe(first!.groupId);
+
+      // Von jedem Termin aus derselbe Eintrag
+      const entry = await get<Entry>(`/events/${second!.id}/entry`);
+      expect(entry.events.map((e) => e.location)).toEqual(['Koblenz', 'Bonn']);
+      expect(entry.reminders.map((r) => [r.eventId, r.offsetMinutes])).toEqual([
+        [first!.id, 30],
+        [second!.id, 60],
+      ]);
+
+      // Checkliste gilt für den Eintrag und bleibt, wenn ihr Termin wegfällt
+      await fetch(
+        `${BASE}/todos`,
+        json('POST', { title: 'Stoffmuster', eventId: first!.id }, ownerCookie),
+      );
+      const listed = await get<unknown[]>(`/todos/by-event?eventId=${second!.id}`);
+      expect(listed).toHaveLength(1);
+
+      // Umbenennen gilt für alle, ein Termin fällt weg, ein neuer kommt dazu
+      const changed = await save({
+        ...common,
+        id: second!.id,
+        title: 'Sofa kaufen',
+        events: [
+          { id: second!.id, ...at('2027-04-05', 10), location: 'Bonn' },
+          at('2027-04-09', 9),
+        ],
+      });
+      const after = (await changed.json()) as Ev[];
+      expect(after.map((e) => e.title)).toEqual(['Sofa kaufen', 'Sofa kaufen']);
+      expect(after[0]!.id).toBe(second!.id);
+      expect(
+        (await fetch(`${BASE}/events/${first!.id}/entry`, { headers: { cookie: ownerCookie } }))
+          .status,
+      ).toBe(404);
+      expect(await get<unknown[]>(`/todos/by-event?eventId=${after[1]!.id}`)).toHaveLength(1);
+
+      // Nur noch einer übrig: wieder ein einzelner Termin
+      const single = (await (
+        await save({
+          ...common,
+          id: second!.id,
+          events: [{ id: second!.id, ...at('2027-04-05', 10) }],
+        })
+      ).json()) as Ev[];
+      expect(single.map((e) => e.groupId)).toEqual([null]);
+    });
+
+    it('lehnt Termine ab, die nicht zum Eintrag gehören, und löscht alle zusammen', async () => {
+      const me = await get<{ user: { id: string } }>('/auth/me');
+      const common = { title: 'Handwerker', participantIds: [me.user.id] };
+      const [one] = (await (
+        await save({ ...common, events: [at('2027-05-01', 8)] })
+      ).json()) as Ev[];
+      const [a, b] = (await (
+        await save({ ...common, events: [at('2027-05-02', 8), at('2027-05-03', 8)] })
+      ).json()) as Ev[];
+      const mixed = await save({
+        ...common,
+        id: a!.id,
+        events: [{ id: one!.id, ...at('2027-05-01', 8) }],
+      });
+      expect(mixed.status).toBe(400);
+      const gone = await fetch(`${BASE}/events/${a!.id}/entry`, json('DELETE', {}, ownerCookie));
+      expect(gone.status).toBe(204);
+      const left = await get<Ev[]>('/events?from=2027-05-01T00:00:00Z&to=2027-05-04T00:00:00Z');
+      expect(left.map((e) => e.id)).toEqual([one!.id]);
+      expect(left.some((e) => e.id === b!.id)).toBe(false);
+    });
+  });
+
   describe('KI-Assistent', () => {
     type Reply = {
       reply: string;
@@ -1322,6 +1475,7 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
         date: berlinDay(1),
         start_time: null,
         duration_minutes: null,
+        location: null,
         due_date: null,
       };
       openAiHandler = (body) =>
@@ -1341,6 +1495,72 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
         assigneeIds: [me.user.id],
         slots: [expect.objectContaining({ plannedDate: berlinDay(1), startMinute: null })],
       });
+    });
+
+    it('verschiebt einen Termin und verweist auf das echte Objekt, bis es gelöscht ist', async () => {
+      type Ref = { type: string; id: string; action: string; title: string };
+      type Resolved = { type: string; id: string; event: { startsAt: string } | null };
+      const me = await get<{ user: { id: string } }>('/auth/me');
+      const event = (await (
+        await fetch(
+          `${BASE}/events`,
+          json(
+            'POST',
+            {
+              title: 'Sofa aussuchen',
+              location: 'Bonn',
+              startsAt: '2027-06-01T10:00:00Z',
+              endsAt: '2027-06-01T11:30:00Z',
+              participantIds: [me.user.id],
+            },
+            ownerCookie,
+          ),
+        )
+      ).json()) as { id: string };
+      const args = {
+        event_id: event.id,
+        date: '2027-06-02',
+        start_time: '15:00',
+        end_time: null,
+        location: null,
+      };
+      openAiHandler = (body) =>
+        toolOutputs(body).length === 0
+          ? [fakeCall('update_event', args, 'move')]
+          : [fakeMessage('Ist auf 15 Uhr verschoben.')];
+      const reply = (await ask('Verschieb das Sofa auf den 2. Juni um 15 Uhr')) as Reply & {
+        references: Ref[];
+        resolved: Resolved[];
+      };
+      expect(reply.references).toEqual([
+        { type: 'event', id: event.id, action: 'updated', title: 'Sofa aussuchen' },
+      ]);
+      // 15 Uhr Sommerzeit, Dauer und Ort bleiben
+      expect(reply.resolved[0]!.event).toMatchObject({
+        startsAt: '2027-06-02T13:00:00.000Z',
+        endsAt: '2027-06-02T14:30:00.000Z',
+        location: 'Bonn',
+      });
+
+      const resolve = async (cookie: string) =>
+        (await (
+          await fetch(
+            `${BASE}/ai/references`,
+            json('POST', { references: [{ type: 'event', id: event.id }] }, cookie),
+          )
+        ).json()) as Resolved[];
+      expect((await resolve(ownerCookie))[0]!.event).not.toBeNull();
+      // In einem anderen Haushalt gibt es das Objekt nicht
+      const login = await fetch(
+        `${BASE}/auth/login`,
+        json('POST', { email: 'alex@example.test', password: 'ein-langes-passwort' }),
+      );
+      const foreign = sessionCookie(login);
+      await fetch(`${BASE}/household/new`, json('POST', { name: 'Verweis-Haushalt' }, foreign));
+      expect((await resolve(foreign))[0]!.event).toBeNull();
+
+      await fetch(`${BASE}/events/${event.id}`, json('DELETE', {}, ownerCookie));
+      expect((await resolve(ownerCookie))[0]!.event).toBeNull();
     });
 
     it('lehnt ungültige Parameter und fremde Daten ab, ohne etwas anzulegen', async () => {
@@ -1369,6 +1589,7 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
                 date: 'morgen',
                 start_time: null,
                 duration_minutes: null,
+                location: null,
                 due_date: null,
               },
               'bad',
@@ -1380,6 +1601,7 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
                 date: berlinDay(2),
                 start_time: '10:00',
                 duration_minutes: 60,
+                location: null,
                 mode: 'replace',
               },
               'foreign',

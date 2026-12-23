@@ -1,6 +1,6 @@
 # KI-Assistent (OpenAI)
 
-Der Assistent in der KI-Leiste der Startseite beantwortet Fragen und führt Aktionen in
+Der Assistent (runder KI-Button, auf jeder Seite) beantwortet Fragen und führt Aktionen in
 gepurzel aus: Aufgaben anlegen und einplanen, Termine anlegen, Einkäufe hinzufügen,
 Erinnerungen setzen. Er arbeitet nur über einen festen Katalog von Werkzeugen, die die
 bestehenden Fach-Services aufrufen.
@@ -8,7 +8,7 @@ bestehenden Fach-Services aufrufen.
 ## Aufbau
 
 ```text
-App (AiBar) ──POST /api/ai/chat──▶ AiController ─▶ AiService
+App (AiChat) ─POST /api/ai/chat──▶ AiController ─▶ AiService
                                                    │  Anweisungen (ai.instructions.ts)
                                                    │  Werkzeuge (ToolRegistry)
                                                    ▼
@@ -44,6 +44,7 @@ mit; der Server speichert keinen Verlauf. Anfragen an OpenAI laufen mit `store: 
 | `assign_task`            | ändern | Zuständige festlegen                                     |
 | `list_calendar`          | lesen  | Termine und eingeplante Aufgaben (max. 31 Tage)          |
 | `create_event`           | ändern | Termin anlegen (ganztägig oder mit Uhrzeit)              |
+| `update_event`           | ändern | Termin verschieben, Zeit oder Ort ändern                 |
 | `list_shopping_lists`    | lesen  | Einkaufslisten                                           |
 | `add_shopping_items`     | ändern | einen oder mehrere Artikel hinzufügen                    |
 | `list_reminders`         | lesen  | anstehende Erinnerungen                                  |
@@ -87,6 +88,15 @@ Qualität nicht (etwa beim Finden freier Zeiten), `OPENAI_MODEL=gpt-6.1-terra` s
 - Werkzeugergebnisse (z. B. importierte Termintitel) gelten als Daten; die Anweisungen
   sagen dem Modell, darin enthaltene Anweisungen nicht zu befolgen.
 
+## Verweise auf Objekte
+
+Unter jeder Antwort verlinkt die App, was wirklich angelegt oder geändert wurde. Die Verweise
+(`references`: Typ, ID, Aktion, Name) stammen nur aus erfolgreich ausgeführten Werkzeugen, nie aus
+dem Text des Modells; Links im Text werden zu reinem Text. `ReferencesService` schlägt dazu den
+aktuellen Stand im Haushalt der Sitzung nach (`resolved`). `POST /ai/references` liefert ihn später
+erneut: gelöschte oder fremde Objekte kommen als `null` zurück und stehen als „Nicht mehr
+verfügbar“ da. Das Gespräch samt Verweisen lebt nur in der App, bis es geschlossen wird.
+
 ## Ein neues Werkzeug hinzufügen
 
 1. In der passenden Datei unter `apps/api/src/ai/tools/` (oder einer neuen `*.tools.ts`)
@@ -104,7 +114,11 @@ Qualität nicht (etwa beim Finden freier Zeiten), `OPENAI_MODEL=gpt-6.1-terra` s
      affects: ['projects'],
      execute: async (p, ctx) => {
        const project = await this.projects.create(ctx.householdId, { name: p.name, … });
-       return { data: { created: project }, label: `Projekt „${project.name}“ angelegt` };
+       return {
+         data: { created: project },
+         label: `Projekt „${project.name}“ angelegt`,
+         references: [{ type: 'project', id: project.id, action: 'created', title: project.name }],
+       };
      },
    });
    ```
@@ -115,6 +129,10 @@ Qualität nicht (etwa beim Finden freier Zeiten), `OPENAI_MODEL=gpt-6.1-terra` s
    - Fachlogik nicht im Werkzeug nachbauen, sondern den Fach-Service aufrufen.
    - Fehler, die das Modell weitergeben soll, als `ToolError` werfen.
    - `affects` nennt die Daten, die die App danach neu lädt.
+   - `references` nennt die angelegten bzw. geänderten Objekte; die App verlinkt sie unter der
+     Antwort. Neue Objekttypen: `aiReferenceTypes` und `AiResolvedReference` in
+     `packages/shared/src/ai.ts`, Nachschlagen in `references.service.ts`, Anzeige in
+     `apps/web/src/lib/aiReferences.ts`.
 
 2. Neue Werkzeug-Gruppe: Klasse in `TOOL_SETS` in `tools.module.ts` eintragen und das
    Fachmodul importieren (es muss seinen Service exportieren). Der `AiService` bleibt

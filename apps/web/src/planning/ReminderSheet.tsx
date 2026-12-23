@@ -9,10 +9,13 @@ import {
 } from '@gepurzel/shared';
 import { ColorSwatches } from '../components/ColorSwatches';
 import { FormError } from '../components/FormError';
-import { ReminderEditor, reminderToInput } from '../components/ReminderEditor';
-import { Sheet } from '../components/Sheet';
-import { useDeleteReminder, useSaveReminder } from '../data/hooks';
-import { plainLabel } from '../lib/noAutofill';
+import { ActionRow, FormGroup, ListGroup } from '../components/List';
+import { PeopleOptions } from '../components/PeopleOptions';
+import { reminderToInput } from '../components/ReminderEditor';
+import { ReminderDetail } from '../components/ReminderPages';
+import { EntryHeader, Sheet } from '../components/Sheet';
+import { TitleInput } from '../components/TitleInput';
+import { useDeleteReminder, useMembers, useSaveReminder } from '../data/hooks';
 
 /**
  * Eine Erinnerung anlegen oder bearbeiten (Bereich Erinnerungen). Eigenständig: Text und
@@ -29,7 +32,12 @@ export function ReminderSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet title={reminder ? 'Erinnerung' : 'Neue Erinnerung'} open={open} onClose={onClose}>
+    <Sheet
+      title={reminder ? 'Erinnerung' : 'Neue Erinnerung'}
+      open={open}
+      onClose={onClose}
+      ownHeader
+    >
       {open && <ReminderForm key={reminder?.id ?? 'neu'} reminder={reminder} onDone={onClose} />}
     </Sheet>
   );
@@ -48,6 +56,8 @@ function ReminderForm({ reminder, onDone }: { reminder: ReminderDto | null; onDo
   );
   const [text, setText] = useState(reminder?.text ?? '');
   const [color, setColor] = useState<TodoColor | null>(reminder?.color ?? null);
+  const members = useMembers();
+  const [people, setPeople] = useState<string[]>(reminder?.personIds ?? []);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [validationError, setValidationError] = useState<Error | null>(null);
 
@@ -61,6 +71,8 @@ function ReminderForm({ reminder, onDone }: { reminder: ReminderDto | null; onDo
       atMinute: rule.atMinute ?? null,
       text: text.trim() || null,
       color,
+      // Mit Bezug gelten die Personen des Termins bzw. der Aufgabe
+      ...(linked ? {} : { personIds: people }),
     };
     const parsed = reminder
       ? reminderUpdateSchema.safeParse(fields)
@@ -77,47 +89,60 @@ function ReminderForm({ reminder, onDone }: { reminder: ReminderDto | null; onDo
 
   return (
     <form onSubmit={onSubmit} noValidate autoComplete="off">
-      {linked && (
-        <p className="hint">
-          Gehört zu {anchorLabel} „{anchor.title}“{anchor.done ? ' (erledigt)' : ''}
-        </p>
-      )}
-      <label className="field">
-        <span>{plainLabel('Text')}</span>
-        <input
-          autoComplete="off"
-          value={text}
-          maxLength={200}
-          placeholder={linked ? anchor.title : 'z. B. Rechnung bezahlen'}
-          onChange={(e) => setText(e.target.value)}
-          data-autofocus={!reminder || undefined}
-          enterKeyHint="done"
-        />
-      </label>
+      <EntryHeader
+        title={reminder ? 'Erinnerung' : 'Neue Erinnerung'}
+        saveLabel={reminder ? 'Speichern' : 'Erinnerung anlegen'}
+        disabled={save.isPending}
+        onClose={onDone}
+      />
+      <div>
+        <ListGroup>
+          <TitleInput
+            label="Text"
+            placeholder={linked ? anchor.title : 'z. B. Rechnung bezahlen'}
+            value={text}
+            onChange={setText}
+            autoFocus={!reminder}
+          />
+        </ListGroup>
+        {linked && (
+          <p className="form-hint">
+            Gehört zu {anchorLabel} „{anchor.title}“{anchor.done ? ' (erledigt)' : ''}
+          </p>
+        )}
+      </div>
 
-      <ReminderEditor
-        single
+      <ReminderDetail
+        required
         showText={false}
         anchor={linked ? (anchor.allDay ? 'day' : 'timed') : 'none'}
         defaultDate={rule.date ?? localIsoDate(new Date())}
-        value={[rule]}
-        onChange={(next) => next[0] && setRule(next[0])}
+        value={rule}
+        onChange={(next) => next && setRule(next)}
       />
 
-      <div className="field">
-        <span>Farbe</span>
-        <ColorSwatches value={color} onChange={setColor} />
-      </div>
+      {!linked && (
+        <FormGroup label="Für wen?">
+          <PeopleOptions
+            label="Für wen?"
+            members={members.data}
+            value={people}
+            onChange={setPeople}
+          />
+        </FormGroup>
+      )}
+
+      <FormGroup label="Farbe">
+        <div className="card">
+          <ColorSwatches value={color} onChange={setColor} />
+        </div>
+      </FormGroup>
 
       <FormError error={validationError ?? save.error ?? remove.error} />
-      <button className="button block" type="submit" disabled={save.isPending}>
-        {reminder ? 'Speichern' : 'Erinnerung anlegen'}
-      </button>
       {reminder && (
-        <>
-          <button
-            className={confirmDelete ? 'button danger block' : 'button secondary block'}
-            type="button"
+        <ListGroup>
+          <ActionRow
+            centered
             disabled={remove.isPending}
             onClick={() =>
               confirmDelete
@@ -125,9 +150,9 @@ function ReminderForm({ reminder, onDone }: { reminder: ReminderDto | null; onDo
                 : setConfirmDelete(true)
             }
           >
-            {confirmDelete ? 'Wirklich löschen?' : 'Erinnerung löschen'}
-          </button>
-        </>
+            {confirmDelete ? 'Wirklich löschen?' : 'Löschen'}
+          </ActionRow>
+        </ListGroup>
       )}
     </form>
   );

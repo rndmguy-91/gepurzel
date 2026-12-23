@@ -1,0 +1,247 @@
+/* Was einzelne Bereiche über Listen, Karten und Bedienelemente hinaus brauchen */
+
+/* ---------- Heute: fällige Erinnerungen (home/ReminderStrip) ---------- */
+/* Die Karte darf farbig sein: die Farbe trägt die Information (welche Mülltonne) */
+.reminder-strip {
+  display: flex;
+  gap: var(--space-3);
+  margin-inline: calc(-1 * var(--page-padding-inline));
+  padding-inline: var(--page-padding-inline);
+  overflow-x: auto;
+  scroll-padding-inline: var(--page-padding-inline);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.reminder-card {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(70%, 15rem);
+  border-radius: var(--radius-card);
+  background: var(--tag);
+  color: var(--tag-on);
+  scroll-snap-align: start;
+}
+
+.reminder-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  width: 100%;
+  height: 100%;
+  padding: var(--card-padding);
+  padding-right: calc(var(--size-touch) + var(--space-3));
+  border-radius: inherit;
+  text-align: left;
+}
+
+.reminder-body strong {
+  line-height: var(--line-height-snug);
+  overflow-wrap: anywhere;
+}
+
+.reminder-body small {
+  font-size: var(--font-size-sm);
+}
+
+.reminder-people,
+.reminder-done {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+}
+
+/* Häkchen in der Farbe der Karte; die Tippfläche ist größer als der Kreis */
+.reminder-done {
+  display: grid;
+  place-items: center;
+  width: var(--size-badge);
+  height: var(--size-badge);
+  border: var(--control-border-width) solid currentColor;
+  border-radius: var(--radius-full);
+}
+
+.reminder-done::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-2));
+}
+
+.reminder-card.done .reminder-body {
+  opacity: 0.7;
+}
+
+.reminder-card.done strong {
+  text-decoration: line-through;
+}
+
+.reminder-card.done .reminder-done {
+  background: var(--tag-on);
+}
+
+.reminder-card.done .reminder-done svg {
+  color: var(--tag);
+}
+
+/* ---------- Projekte ---------- */
+.project-progress {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--space-half);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.progress-bar {
+  display: block;
+  height: var(--size-progress);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-divider);
+}
+
+.progress-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: width var(--duration-medium) var(--easing-standard);
+}
+
+.project-head {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.project-head-title,
+.project-head-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.project-head-title h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-xl);
+  overflow-wrap: anywhere;
+}
+
+.project-head p,
+.project-head small {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* ---------- Einkauf ---------- */
+.shop-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  /* Darunter nur so viel Abstand wie zwischen den Kacheln */
+  margin-bottom: calc(var(--control-gap) - var(--section-gap));
+}
+
+.store-trigger {
+  max-width: 11rem;
+  padding-inline: var(--space-3);
+}
+
+.store-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--size-tile-grid), 30%), 1fr));
+  gap: var(--control-gap);
+}
+
+.shop-tile {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--size-tile-grid);
+  padding: var(--space-3) var(--space-2) var(--space-2);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  text-align: center;
+  transition: background-color var(--duration-fast) var(--easing-standard);
+}
+
+.shop-tile:active {
+  background: var(--color-surface-secondary);
+}
+
+.shop-tile.done {
+  opacity: 0.6;
+}
+
+.shop-name {
+  max-width: 100%;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-snug);
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.shop-quantity {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+details.section > summary {
+  justify-self: start;
+  margin-bottom: var(--space-1);
+  list-style: none;
+}
+
+details.section > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Griff zum Sortieren (Markt bearbeiten) */
+.row-handle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-check);
+  height: var(--size-touch);
+  margin-block: calc(-1 * var(--space-1));
+  color: var(--color-text-tertiary);
+  cursor: grab;
+  touch-action: none;
+}
+
+.list-group > .dragging {
+  position: relative;
+  z-index: var(--z-raised);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-menu);
+}
+
+/* ---------- Einstellungen ---------- */
+.profile-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.profile-head h2 {
+  max-width: 100%;
+  font-size: var(--font-size-xl);
+  overflow-wrap: anywhere;
+}
+
+/* Auf dem Seitenhintergrund braucht das Emoji Weiß */
+.profile-head .avatar-emoji {
+  background: var(--color-surface);
+}

@@ -3,6 +3,8 @@ import { ListChecksIcon } from '@phosphor-icons/react';
 import { useSearchParams } from 'react-router';
 import { localIsoDate, type Me, type TodoDto } from '@gepurzel/shared';
 import { EmptyState } from '../components/EmptyState';
+import { ListGroup } from '../components/List';
+import { Section } from '../components/Section';
 import { useMembers, useProjects, useTodos } from '../data/hooks';
 import { useNow } from '../lib/useNow';
 import { groupTasks, TASK_FILTERS, type TaskFilter } from '../todos/filters';
@@ -38,7 +40,7 @@ export function TasksPage({ me }: { me: Me }) {
     <main className="page has-composer">
       {toolbar}
 
-      <nav className="filter-chips" aria-label="Ansicht der Aufgaben">
+      <nav className="chip-nav" aria-label="Ansicht der Aufgaben">
         {TASK_FILTERS.map((f) => (
           <button
             key={f.value}
@@ -63,16 +65,15 @@ export function TasksPage({ me }: { me: Me }) {
       )}
 
       {groups.map((group) => (
-        <section key={group.title} className="section">
-          <h2 className="section-title">{group.title}</h2>
-          <ul className="list">
+        <Section key={group.title} title={group.title}>
+          <ListGroup as="ul">
             {group.todos.map((todo) => (
               <li key={todo.id}>
                 <TodoRow todo={todo} members={members.data} onOpen={setSheet} />
               </li>
             ))}
-          </ul>
-        </section>
+          </ListGroup>
+        </Section>
       ))}
 
       <QuickAdd />

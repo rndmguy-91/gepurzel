@@ -1,29 +1,24 @@
 /**
  * Persönliches Farbschema: Jede Person wählt eine Primärfarbe (Profil). Daraus leitet die App
- * alle Akzent-Tokens ab und setzt sie auf <html>:
+ * alle Akzent-Tokens ab (Bedeutung in styles/tokens.css) und setzt sie auf <html>. Gespeichert
+ * bleibt immer die gewählte Farbe; angepasst wird nur die Darstellung, wo sie sonst nicht
+ * lesbar wäre (sehr helle oder grelle Farben).
  *
- * - `--color-primary`         die gewählte Farbe: Plus-Knöpfe, Buttons, Schalter, Häkchen
- * - `--color-primary-pressed` etwas dunkler, für den gedrückten Zustand
- * - `--color-on-primary`      Schrift/Icon auf der Primärfarbe (weiß oder fast schwarz)
- * - `--color-primary-soft`    Pastellton für Hintergründe gewählter Chips und Flächen
- * - `--color-primary-ink`     Primärfarbe als Schrift/Icon auf Weiß oder Pastell, notfalls
- *                             abgedunkelt, damit sie lesbar bleibt (z. B. bei Gelb)
- *
- * Informationsfarben (Mülltonnen, Kategorien) sind davon unabhängig.
+ * Hintergrund, Flächen und Informationsfarben (Mülltonnen, Kategorien) sind davon unabhängig.
  */
 
-export const DEFAULT_ACCENT = '#111111';
+export const DEFAULT_ACCENT = '#137b7c';
 
 /** Vorschläge im Profil; jede andere Farbe geht über das Farbrad */
 export const ACCENT_PRESETS: { name: string; hex: string }[] = [
-  { name: 'Schwarz', hex: DEFAULT_ACCENT },
+  { name: 'Petrol', hex: DEFAULT_ACCENT },
   { name: 'Blau', hex: '#2f6fd0' },
-  { name: 'Petrol', hex: '#0f7c80' },
   { name: 'Grün', hex: '#2f8a4c' },
   { name: 'Violett', hex: '#6b4fd8' },
   { name: 'Beere', hex: '#c2387a' },
   { name: 'Rot', hex: '#d0443a' },
   { name: 'Orange', hex: '#e07020' },
+  { name: 'Schwarz', hex: '#111111' },
 ];
 
 type Rgb = [number, number, number];
@@ -61,45 +56,74 @@ export function contrast(a: Rgb, b: Rgb): number {
 const WHITE: Rgb = [255, 255, 255];
 const BLACK: Rgb = [0, 0, 0];
 const DARK: Rgb = toRgb('#111111');
+/** Wie in tokens.css: --color-background, --color-surface-secondary, --color-text-secondary */
+const BACKGROUND: Rgb = toRgb('#edece8');
+const SURFACE_SECONDARY: Rgb = toRgb('#f6f5f2');
+const TEXT_SECONDARY: Rgb = toRgb('#6f6b62');
+
+/** Abdunkeln, bis der Kontrast zu allen Untergründen reicht */
+function readable(color: Rgb, on: Rgb[], ratio: number): Rgb {
+  let result = color;
+  for (let step = 1; on.some((c) => contrast(result, c) < ratio) && step <= 12; step++) {
+    result = mix(color, BLACK, step * 0.08);
+  }
+  return result;
+}
 
 export interface AccentTheme {
   primary: string;
+  hover: string;
   pressed: string;
+  text: string;
+  subtle: string;
+  muted: string;
   onPrimary: string;
-  soft: string;
-  ink: string;
+  secondary: string;
+  secondaryBackground: string;
 }
 
+/** Zu jedem abgeleiteten Wert sein Token */
+export const ACCENT_TOKENS: Record<keyof AccentTheme, string> = {
+  primary: '--color-primary',
+  hover: '--color-primary-hover',
+  pressed: '--color-primary-pressed',
+  text: '--color-primary-text',
+  subtle: '--color-primary-subtle',
+  muted: '--color-primary-muted',
+  onPrimary: '--color-on-primary',
+  secondary: '--color-secondary',
+  secondaryBackground: '--color-secondary-background',
+};
+
 export function deriveTheme(hex: string): AccentTheme {
-  const primary = toRgb(hex);
-  // Pastell: wenig Farbe in viel Weiß – hell und nicht zu gesättigt
-  const soft = mix(primary, WHITE, 0.86);
-  // Schrift auf Pastell/Weiß: so lange abdunkeln, bis sie gut lesbar ist (AA, 4.5:1)
-  let ink = primary;
-  for (let step = 1; contrast(ink, soft) < 4.5 && step <= 10; step++) {
-    ink = mix(primary, BLACK, step * 0.08);
-  }
+  // Fast weiße Farben: Schalter und Häkchen müssen auf Weiß noch zu erkennen sein
+  const primary = readable(toRgb(hex), [WHITE], 1.4);
+  const subtle = mix(primary, WHITE, 0.88);
+  const secondaryBackground = mix(SURFACE_SECONDARY, primary, 0.06);
   return {
     primary: toHex(primary),
+    hover: toHex(mix(primary, BLACK, 0.08)),
     pressed: toHex(mix(primary, BLACK, 0.18)),
-    // Weiß, solange es auf der Farbe lesbar ist (große, halbfette Schrift: 3:1), sonst dunkel
-    onPrimary: contrast(WHITE, primary) >= 3 ? '#ffffff' : toHex(DARK),
-    soft: toHex(soft),
-    ink: toHex(ink),
+    // Schrift und Symbole: AA (4.5:1) auf jedem Untergrund, auf dem sie vorkommen
+    text: toHex(readable(primary, [WHITE, BACKGROUND, subtle], 4.5)),
+    subtle: toHex(subtle),
+    muted: toHex(mix(primary, WHITE, 0.7)),
+    // Weiß, solange es gut lesbar ist, sonst dunkel (Gelb, Orange)
+    onPrimary: contrast(WHITE, primary) >= 4 ? '#ffffff' : toHex(DARK),
+    secondary: toHex(readable(mix(primary, TEXT_SECONDARY, 0.45), [secondaryBackground], 4.5)),
+    secondaryBackground: toHex(secondaryBackground),
   };
 }
 
 const STORAGE_KEY = 'gepurzel.accent';
 
-/** Farbschema setzen (null = Standard Schwarz) und für den nächsten Start merken */
+/** Farbschema setzen (null = Standard) und für den nächsten Start merken */
 export function applyAccent(hex: string | null): void {
   const theme = deriveTheme(hex ?? DEFAULT_ACCENT);
   const style = document.documentElement.style;
-  style.setProperty('--color-primary', theme.primary);
-  style.setProperty('--color-primary-pressed', theme.pressed);
-  style.setProperty('--color-on-primary', theme.onPrimary);
-  style.setProperty('--color-primary-soft', theme.soft);
-  style.setProperty('--color-primary-ink', theme.ink);
+  for (const key of Object.keys(ACCENT_TOKENS) as (keyof AccentTheme)[]) {
+    style.setProperty(ACCENT_TOKENS[key], theme[key]);
+  }
   try {
     if (hex) localStorage.setItem(STORAGE_KEY, hex);
     else localStorage.removeItem(STORAGE_KEY);

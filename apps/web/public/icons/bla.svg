@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="22 15 1100 1100" role="img" aria-labelledby="hai-title">
+  <title id="hai-title">Gepurzel – Bla</title>
+  <defs>
+    <linearGradient id="hai-teeth" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f2ded9"/>
+      <stop offset=".25" stop-color="#fffcf8"/>
+    </linearGradient>
+    <clipPath id="hai-mouth">
+      <path d="M178 837C130 669 228 533 388 533C570 533 728 675 818 856C731 789 651 755 581 744C562 702 520 696 492 731C458 728 427 727 401 730C374 695 326 705 306 744C244 759 195 784 178 837Z"/>
+    </clipPath>
+  </defs>
+  <rect x="21" y="14" width="1102" height="1102" fill="#edece8"/>
+  <g>
+    <path fill="#608baa" d="M142 456C191 273 306 119 483 119C764 119 1021 381 1214 835L1103 1270H462L154 635Z"/>
+    <path fill="#faf5ef" d="M142 456C169 370 247 277 348 277C565 277 739 548 874 836C934 963 976 1060 1000 1220H422C290 1155 121 1017 178 837C153 722 109 577 142 456Z"/>
+    <g clip-path="url(#hai-mouth)">
+      <path fill="#e69188" d="M100 500H850V890H100Z"/>
+      <g fill="url(#hai-teeth)">
+        <path d="M163 642L229 584C258 663 216 710 163 642Z"/>
+        <path d="M246 571Q282 540 330 536C336 631 269 659 246 571Z"/>
+        <path d="M365 529L456 530C443 631 373 635 365 529Z"/>
+        <path d="M492 545L578 579C555 667 467 644 492 545Z"/>
+        <path d="M603 594L683 656C640 729 580 697 603 594Z"/>
+      </g>
+    </g>
+    <ellipse cx="885" cy="542" rx="49" ry="80" fill="#22282f" transform="rotate(-24 885 542)"/>
+    <circle cx="898" cy="518" r="18" fill="#fff"/>
+  </g>
+</svg>

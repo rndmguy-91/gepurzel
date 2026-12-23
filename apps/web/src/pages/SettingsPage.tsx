@@ -1,9 +1,9 @@
-import { createElement } from 'react';
-import { CaretRightIcon, GearSixIcon, HouseLineIcon, type Icon } from '@phosphor-icons/react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router';
+import { GearSixIcon, HouseLineIcon, type Icon } from '@phosphor-icons/react';
+import { Outlet, useLocation, useNavigate } from 'react-router';
 import type { Me } from '@gepurzel/shared';
 import { Avatar } from '../components/Avatar';
 import type { ChipNode } from '../components/ChipNav';
+import { ListGroup, ListRow } from '../components/List';
 import { PageToolbar } from '../components/PageToolbar';
 
 /** Unterseiten der Einstellungen. Weitere (z. B. Google Kalender) kommen hier dazu. */
@@ -50,31 +50,25 @@ export function SettingsPage() {
 /** /einstellungen: Profil oben (statt einer Überschrift), darunter die Punkte */
 export function SettingsOverview({ me }: { me: Me }) {
   return (
-    <div className="more-overview">
+    <div className="page-content">
       <h1 className="visually-hidden">Einstellungen</h1>
-      <Link to="profil" className="profile-row">
-        <Avatar name={me.user.displayName} emoji={me.user.emoji} />
-        <span className="overview-text">
-          <strong>{me.user.displayName}</strong>
-          <span>{me.user.email}</span>
-        </span>
-        <CaretRightIcon className="icon-sm" aria-hidden />
-      </Link>
+      <ListGroup>
+        <ListRow
+          to="profil"
+          leading={<Avatar name={me.user.displayName} emoji={me.user.emoji} size="md" />}
+          leadingSize="tile"
+          label={<strong>{me.user.displayName}</strong>}
+          detail={me.user.email}
+        />
+      </ListGroup>
 
-      <ul className="list">
+      <ListGroup as="ul">
         {SECTIONS.filter((s) => s.icon).map(({ value, label, icon, subtitle }) => (
           <li key={value}>
-            <Link to={value} className="list-row overview-row">
-              {icon && createElement(icon, { className: 'icon-md', 'aria-hidden': true })}
-              <span className="overview-text">
-                <strong>{label}</strong>
-                {subtitle && <span>{subtitle(me)}</span>}
-              </span>
-              <CaretRightIcon className="icon-sm" aria-hidden />
-            </Link>
+            <ListRow to={value} icon={icon} label={label} detail={subtitle?.(me)} />
           </li>
         ))}
-      </ul>
+      </ListGroup>
     </div>
   );
 }

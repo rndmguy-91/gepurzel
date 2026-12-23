@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { MINUTES_PER_DAY, type TaskSlot, type TodoDto } from '@gepurzel/shared';
+import { MINUTES_PER_DAY, type AiReference, type TaskSlot, type TodoDto } from '@gepurzel/shared';
 import { TodosService } from '../../todos/todos.service';
 import {
   dayParam,
@@ -24,9 +24,22 @@ const durationParam = z
   .max(MINUTES_PER_DAY)
   .describe('Dauer in Minuten, z. B. 120 für zwei Stunden');
 
+const taskReference = (todo: TodoDto, action: AiReference['action']): AiReference => ({
+  type: 'task',
+  id: todo.id,
+  action,
+  title: todo.title,
+});
+
+const locationParam = z
+  .string()
+  .max(300)
+  .describe('Ort des Termins, z. B. "Baumarkt"; null = nicht angegeben');
+
 function slotView(slot: TaskSlot) {
   return {
     date: slot.plannedDate,
+    location: slot.location ?? null,
     start: slot.startMinute != null ? timeOf(slot.startMinute) : null,
     end:
       slot.startMinute != null && slot.durationMinutes != null
@@ -56,9 +69,11 @@ function slotFrom(
   date: string | null,
   startTime: string | null,
   duration: number | null,
+  location: string | null,
 ): TaskSlot | null {
   if (!date) {
     if (startTime || duration) throw new ToolError('Eine Uhrzeit braucht ein Datum.');
+    if (location) throw new ToolError('Ein Ort gehört zu einem Termin und braucht ein Datum.');
     return null;
   }
   if (duration && !startTime) throw new ToolError('Eine Dauer braucht eine Startzeit.');
@@ -66,7 +81,7 @@ function slotFrom(
   if (startMinute !== null && duration && startMinute + duration > MINUTES_PER_DAY) {
     throw new ToolError('Der Zeitraum geht über Mitternacht hinaus. Bitte früher beginnen.');
   }
-  return { plannedDate: date, startMinute, durationMinutes: duration ?? null };
+  return { plannedDate: date, startMinute, durationMinutes: duration ?? null, location };
 }
 
 /** Aufgaben: abrufen, anlegen, einplanen, zuweisen */
@@ -149,12 +164,13 @@ export class TaskTools implements ToolSet {
           date: dayParam.nullable().describe('Geplanter Tag (YYYY-MM-DD) oder null'),
           start_time: timeParam.nullable(),
           duration_minutes: durationParam.nullable(),
+          location: locationParam.nullable(),
           due_date: dayParam.nullable().describe('Fälligkeit (YYYY-MM-DD) oder null'),
         }),
         kind: 'write',
         affects: ['todos', 'events', 'reminders'],
         execute: async (p, ctx) => {
-          const slot = slotFrom(p.date, p.start_time, p.duration_minutes);
+          const slot = slotFrom(p.date, p.start_time, p.duration_minutes, p.location);
           const people = resolvePeople(p.people, ctx);
           const todo = await this.todos.create(
             ctx.householdId,
@@ -171,6 +187,7 @@ export class TaskTools implements ToolSet {
           return {
             data: { created: taskView(todo, ctx) },
             label: `Aufgabe „${todo.title}“ angelegt`,
+            references: [taskReference(todo, 'created')],
           };
         },
       }),
@@ -184,16 +201,27 @@ export class TaskTools implements ToolSet {
           date: dayParam,
           start_time: timeParam.nullable(),
           duration_minutes: durationParam.nullable(),
+          location: locationParam.nullable(),
           mode: z.enum(['replace', 'add']),
         }),
         kind: 'write',
         affects: ['todos', 'events', 'reminders'],
         execute: async (p, ctx) => {
           const todo = await this.find(p.task_id, ctx);
-          const slot = slotFrom(p.date, p.start_time, p.duration_minutes)!;
+          const slot = slotFrom(
+            p.date,
+            p.start_time,
+            p.duration_minutes,
+            // Umplanen ohne neuen Ort: der bisherige bleibt
+            p.location ?? (p.mode === 'replace' ? (todo.slots[0]?.location ?? null) : null),
+          )!;
           const slots = p.mode === 'add' ? [...todo.slots, slot] : [slot];
           const saved = await this.todos.update(ctx.householdId, ctx.userId, todo.id, { slots });
-          return { data: { updated: taskView(saved, ctx) }, label: `„${saved.title}“ eingeplant` };
+          return {
+            data: { updated: taskView(saved, ctx) },
+            label: `„${saved.title}“ eingeplant`,
+            references: [taskReference(saved, 'updated')],
+          };
         },
       }),
 
@@ -216,6 +244,7 @@ export class TaskTools implements ToolSet {
           return {
             data: { updated: taskView(saved, ctx) },
             label: `„${saved.title}“ zugewiesen: ${people.map((m) => m.displayName).join(', ')}`,
+            references: [taskReference(saved, 'updated')],
           };
         },
       }),

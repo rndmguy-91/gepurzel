@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthContext } from '../auth/auth-context';
 import { AiService, AI_LIMITS } from './ai.service';
+import { ReferencesService } from './references.service';
 import type { ToolRegistry } from './tools/tool.registry';
 
 const auth = {
@@ -42,6 +43,9 @@ function fakeProvider(rounds: unknown[][], available = true) {
   };
 }
 
+/** Fach-Services ohne Treffer */
+const none = { byIds: async () => [], list: async () => [] };
+
 function service(rounds: unknown[][], available = true) {
   const executed: string[] = [];
   const registry = {
@@ -55,6 +59,14 @@ function service(rounds: unknown[][], available = true) {
         kind: 'write',
         label: 'angelegt',
         affects: ['todos'],
+        references: [
+          {
+            type: 'task',
+            id: 't1',
+            action: executed.length > 1 ? 'updated' : 'created',
+            title: 'A',
+          },
+        ],
       };
     },
   } as unknown as ToolRegistry;
@@ -63,6 +75,15 @@ function service(rounds: unknown[][], available = true) {
     fake.provider as never,
     registry,
     { listMembers: async () => [] } as never,
+    new ReferencesService(
+      {
+        byIds: async (_h: string, ids: string[]) => ids.map((id) => ({ id, title: 'A' })),
+      } as never,
+      none as never,
+      none as never,
+      none as never,
+      none as never,
+    ),
     { APP_TIMEZONE: 'Europe/Berlin' } as never,
   );
   return { ai, executed, requests: fake.requests };
@@ -92,6 +113,18 @@ describe('AiService', () => {
       (i) => i.type === 'function_call_output',
     );
     expect(outputs).toHaveLength(2);
+  });
+
+  it('verweist auf jedes geänderte Objekt genau einmal, auch wenn danach etwas scheitert', async () => {
+    const { ai } = service([
+      [call('create_task', { title: 'A' }, 'c1'), call('schedule_task', { id: 't1' }, 'c2')],
+      [message('')],
+    ]);
+    const reply = await ai.chat(auth, { message: 'Leg A an und plane es ein' });
+    expect(reply.status).toBe('error');
+    // angelegt und eingeplant: ein Verweis, „angelegt“
+    expect(reply.references).toEqual([{ type: 'task', id: 't1', action: 'created', title: 'A' }]);
+    expect(reply.resolved).toEqual([{ type: 'task', id: 't1', task: { id: 't1', title: 'A' } }]);
   });
 
   it('erkennt Rückfragen und bricht nach der Höchstzahl an Runden ab', async () => {
