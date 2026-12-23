@@ -101,9 +101,10 @@ html.keyboard-open .bottom-bar {
   display: none;
 }
 
-/* Beide: exakt dieselbe schwebende Fläche (Rand, Weichzeichner, Schatten) */
+/* Alle: exakt dieselbe schwebende Fläche (Rand, Weichzeichner, Schatten) */
 .tabbar,
-.ai-button {
+.ai-button,
+.input-bar.floating {
   border: var(--border-width) solid var(--color-floating-border);
   border-radius: var(--radius-full);
   background: var(--color-floating);

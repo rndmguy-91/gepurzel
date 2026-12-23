@@ -70,19 +70,29 @@ export function useKeyboardInset(): void {
       }
     };
 
-    // Nach dem Schließen der Tastatur meldet iOS die Größe teils verspätet
-    const later = () => window.setTimeout(update, 250);
+    // Beim Öffnen und Schließen der Tastatur meldet iOS die Größe teils verspätet und ohne
+    // weiteres Ereignis: während und nach der Bewegung noch einmal messen
+    let timers: number[] = [];
+    const later = () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      timers = [250, 600].map((ms) => window.setTimeout(update, ms));
+    };
+    const focused = () => {
+      update();
+      later();
+    };
     update();
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
     window.addEventListener('resize', update);
-    document.addEventListener('focusin', update);
+    document.addEventListener('focusin', focused);
     document.addEventListener('focusout', later);
     return () => {
+      timers.forEach((t) => window.clearTimeout(t));
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
-      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusin', focused);
       document.removeEventListener('focusout', later);
       root.classList.remove('keyboard-open');
     };

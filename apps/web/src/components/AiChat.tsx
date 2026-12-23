@@ -107,6 +107,7 @@ function AiComposer({
   const [notice, setNotice] = useState<string | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const textInput = useRef<HTMLInputElement>(null);
 
   // Vorschaubilder wieder freigeben
   useEffect(() => () => attachments.forEach((a) => URL.revokeObjectURL(a.url)), [attachments]);
@@ -170,6 +171,8 @@ function AiComposer({
     setText('');
     setAttachments([]);
     setNotice(null);
+    // Bildschirmtastatur schließen: Platz für die Antwort. Mit echter Tastatur weitertippen
+    if (window.matchMedia('(pointer: coarse)').matches) textInput.current?.blur();
   }
 
   return (
@@ -226,6 +229,7 @@ function AiComposer({
           }}
         />
         <input
+          ref={textInput}
           className="input-bar-text"
           type="text"
           value={text}
@@ -277,6 +281,9 @@ const AssistantMessage = memo(function AssistantMessage({
   onSpoken: (id: string) => void;
   onOpen: (resolved: AiResolvedReference) => void;
 }) {
+  /** Gerade erst beantwortet (nicht beim erneuten Öffnen): Verweise weich dazu */
+  const [live] = useState(m.speaking);
+  const extras = live ? 'chat-extras arriving' : 'chat-extras';
   return (
     <div className="chat-answer">
       <ChatShark speaking={m.speaking} />
@@ -295,7 +302,7 @@ const AssistantMessage = memo(function AssistantMessage({
           </div>
         )}
         {!m.speaking && m.failed.length > 0 && (
-          <div>
+          <div className={extras}>
             {m.failed.map((a, i) => (
               <Notice key={i} tone="warning">
                 Nicht geklappt: {FAILED[a.tool] ?? 'eine Aktion'}
@@ -304,12 +311,14 @@ const AssistantMessage = memo(function AssistantMessage({
           </div>
         )}
         {!m.speaking && m.references.length > 0 && (
-          <AiReferences
-            references={m.references}
-            resolved={m.resolved}
-            receivedAt={m.receivedAt}
-            onOpen={onOpen}
-          />
+          <div className={extras}>
+            <AiReferences
+              references={m.references}
+              resolved={m.resolved}
+              receivedAt={m.receivedAt}
+              onOpen={onOpen}
+            />
+          </div>
         )}
       </div>
     </div>

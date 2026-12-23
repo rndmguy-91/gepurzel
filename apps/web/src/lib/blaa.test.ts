@@ -58,10 +58,10 @@ describe('Blå-Sprache', () => {
     const random = seeded(3);
     for (let i = 0; i < 50; i++) {
       const ms = blaaDelay(random);
-      expect(ms).toBeGreaterThanOrEqual(80);
-      expect(ms).toBeLessThanOrEqual(150);
+      expect(ms).toBeGreaterThanOrEqual(130);
+      expect(ms).toBeLessThanOrEqual(210);
     }
     expect(translationMs(3)).toBe(300);
-    expect(translationMs(500)).toBe(1600);
+    expect(translationMs(500)).toBe(2600);
   });
 });

@@ -412,8 +412,10 @@
   background: var(--color-surface);
 }
 
+/* Schwebend über der Tab-Leiste: gleiche Höhe, Fläche und Ränder wie diese (navigation.css) */
 .input-bar.floating {
-  box-shadow: var(--shadow-floating);
+  height: var(--size-tabbar);
+  padding-inline: calc((var(--size-tabbar) - var(--size-control)) / 2 - var(--border-width));
 }
 
 .input-bar-text {
@@ -429,20 +431,21 @@
 .composer {
   position: fixed;
   bottom: calc(var(--size-navigation) + var(--space-3));
-  left: 50%;
+  right: calc(var(--navigation-padding-inline) + env(safe-area-inset-right));
+  left: calc(var(--navigation-padding-inline) + env(safe-area-inset-left));
   z-index: var(--z-navigation);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--control-gap);
-  width: calc(100% - 2 * var(--page-padding-inline));
-  max-width: calc(var(--size-content-max) - 2 * var(--page-padding-inline));
-  transform: translateX(-50%);
+  max-width: calc(var(--size-content-max) - 2 * var(--navigation-padding-inline));
+  margin-inline: auto;
 }
 
 /* Unterkante = sichtbarer Bereich (über Tastatur und iOS-Formular-Leiste), siehe useKeyboardInset */
 html.keyboard-open .composer {
   top: calc(var(--vv-bottom) - var(--space-2));
   bottom: auto;
-  transform: translate(-50%, -100%);
+  transform: translateY(-100%);
 }
 
 .composer-panel {

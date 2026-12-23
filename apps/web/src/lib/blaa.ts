@@ -60,10 +60,16 @@ export function renewWord(words: string[], at: number, random: () => number = Ma
 }
 
 /** Abstand bis zum nächsten Wort in ms */
-export const blaaDelay = (random: () => number = Math.random) => 80 + random() * 70;
+export const blaaDelay = (random: () => number = Math.random) => 130 + random() * 80;
 
 /** Höchstens so viele Wörter stehen gleichzeitig da (gut zwei bis drei Zeilen) */
 export const BLAA_MAX_WORDS = 15;
 
-/** Dauer der Übersetzung in ms: zügig, bei langen Antworten gedeckelt */
-export const translationMs = (words: number) => Math.min(1600, Math.max(300, words * 45));
+/** So lange blendet ein einzelnes Wort über */
+export const WORD_FADE_MS = 520;
+
+/**
+ * Zeit in ms, bis das letzte Wort der Antwort zu erscheinen beginnt: ruhig zum Mitlesen, bei
+ * langen Antworten gedeckelt
+ */
+export const translationMs = (words: number) => Math.min(2600, Math.max(300, words * 75));

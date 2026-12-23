@@ -334,17 +334,18 @@ input.text-row {
     var(--list-item-padding-inline) 0 / 100% var(--divider-width);
 }
 
-/* Titel und Notiz als Kopf einer Gruppe (components/TitleInput) */
+/* Titel und Notiz als Kopf einer Gruppe (components/TitleInput), wachsen mit */
 .title-input,
 .note-input {
   display: block;
   width: 100%;
-  padding: var(--space-4) var(--list-item-padding-inline) var(--space-1);
+  padding-inline: var(--list-item-padding-inline);
   overflow: hidden;
   resize: none;
 }
 
 .title-input {
+  padding-block: var(--space-4) var(--space-2);
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-heading);

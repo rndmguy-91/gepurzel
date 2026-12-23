@@ -114,7 +114,7 @@ kleiner ist.
 - Das Farbrad im Profil zeigt einen Regenbogen (`.accent-custom`).
 - Im Kalender sind Häkchen (18px) und Schrift kleiner als sonst, weil der Platz die Uhrzeit abbildet.
 - Einzelne Breiten ohne Token: Erinnerungskarten, Mengenfeld im Einkauf.
-- Platzhalter und Pfeile (`--color-text-tertiary`) haben auf Weiß rund 3,6:1, also weniger als Text.
+- Pfeile (`--color-text-tertiary`) haben auf Weiß rund 3,6:1, also weniger als Text.
 - Kein dunkles Farbschema. Es ließe sich in `tokens.css` und `lib/theme.ts` ergänzen.
 
 ## Icons
@@ -154,7 +154,9 @@ Bereichen, rechts der runde KI-Button.
 - `--size-navigation` ist der Platz, den die Navigation unten samt Home-Indikator belegt. Alles, was
   darüber sitzt oder Platz lassen muss, rechnet damit.
 - Wird es eng (320px), rücken die inaktiven Tabs zusammen; der aktive Name bleibt ganz lesbar.
-- Bei offener Tastatur ist die Navigation ausgeblendet (`lib/useKeyboardInset.ts`).
+- Bei offener Tastatur ist die Navigation ausgeblendet (`lib/useKeyboardInset.ts`). Sheets setzen
+  ihren Hintergrund nach unten fort (`--sheet-underlay`), damit unter der iOS-Leiste nie die
+  abgedunkelte Seite durchscheint.
 
 | Tab           | Route                                                                | Inhalt                                         |
 | ------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
@@ -242,7 +244,7 @@ kombinierbar. Die Unterzeile im Kopf (`todos/entryKind.ts`) nennt, was er gerade
   Kalenderkachel, Tag und Zeit, darunter Ort und Erinnerung. Zeitlich sortiert, am Ende „Termin
   hinzufügen“. Ohne Termin zusätzlich „Nur erinnern“; so eine Erinnerung bleibt als eigene
   Zeile stehen, wenn später ein Termin dazukommt.
-- **Termin im Detail** (`SlotDetail`): Datum, Ganztägig, Beginn, Ende (mit Tag), Dauer; darunter
+- **Termin im Detail** (`SlotDetail`): Beginn und Ende (je Tag und Uhrzeit), Dauer, Ganztägig; darunter
   Ort und Erinnerung nur für diesen Termin; zuletzt „Termin entfernen“.
 - **Aufgabe:** Schalter „Als Aufgabe“, darunter aufklappend das Projekt. Die Gruppe steht ganz
   unten, damit sich beim Umschalten darüber nichts bewegt. Das gewählte Projekt bleibt im
@@ -380,7 +382,7 @@ Tagesansicht:
 
 Schnelles Anlegen sieht überall gleich aus und funktioniert gleich: Einkaufsliste, Aufgaben,
 Aufgaben im Projekt. Die Leiste sitzt fest über der Tab-Leiste (bei offener Tastatur direkt
-darüber), im Stil der KI-Eingabe mit ✕ zum Leeren und Pfeil zum Hinzufügen. Enter legt an,
+darüber), über die ganze Breite, mit Höhe, Fläche, Schatten und seitlichem Abstand der Tab-Leiste, mit ✕ zum Leeren und Pfeil zum Hinzufügen. Enter legt an,
 das Feld leert sich sofort und die Tastatur bleibt offen. Vorschläge stehen in einem Bereich
 darüber (`panel`). Die Seite braucht `has-composer`, damit unten nichts verdeckt wird.
 In einem Formular (Aufgaben im Termin) gibt es dieselbe Leiste an Ort und Stelle (`inline`);
@@ -490,12 +492,14 @@ vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
   ein Zug nach unten den Sheet (`useSheetDrag`); kurze Züge federn zurück, Eingabefelder und
   seitliche Gesten bleiben unberührt.
 - KI (`components/AiChat.tsx`): Der KI-Button öffnet den Chat, die Eingabe ist gleich aktiv.
+  Nach dem Absenden schließt sich die Bildschirmtastatur, damit die Antwort Platz hat.
   Eigene Nachrichten rechts in der Primärfarbe, links der Hai (`ChatShark`, gespiegelt) mit
   seiner weißen Sprechblase. Schließen (✕ oder wegwischen) beendet das Gespräch.
 - **Blå-Sprache** (`lib/blaa.ts`, `BlaaText`): Der Hai redet sofort nach dem Absenden, nur mit
   „Bla“, „laber“ und „Palaber“. Rein lokal: geht nie an die KI und nie in den Verlauf. Höchstens
   15 Wörter; dauert es länger, erneuern sie sich an Ort und Stelle. Trifft die Antwort ein,
-  ersetzt sie die Wörter von links nach rechts (höchstens 1,6 s), danach kommt der Hai zur Ruhe.
+  liegt sie an derselben Stelle darüber und blendet Wort für Wort weich über, die Blase wächst mit
+  (höchstens gut 3 s); danach erscheinen die Verweise, und der Hai kommt zur Ruhe.
   Es spricht immer nur der aktuelle Hai; fertige Nachrichten werden nie wieder animiert. Bei
   „Bewegung reduzieren“ stehen Hai und Wörter still.
 - Die Mundbewegung steckt in `public/ki-hai-spricht.svg` und bleibt unverändert; das Nicken
@@ -512,7 +516,8 @@ vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
 - Kopfzeile (`EntryHeader`): links ✕ bzw. „Zurück“, mittig der Titel mit optionaler Unterzeile
   in der Primärfarbe, rechts der Haken. Sie bleibt beim Scrollen stehen; einen Speichern-Knopf
   unten gibt es nicht.
-- Titel bzw. Name (`TitleInput`): groß und fett direkt in einer weißen Karte, wächst mit.
+- Titel bzw. Name (`TitleInput`) groß und fett, direkt darunter die Notiz (`NoteInput`) in Grau:
+  in einer weißen Karte, ohne Bezeichnung und ohne Trennlinie dazwischen; beide wachsen mit.
 - Beschriftungen stehen klein und grau über der Karte (`FormGroup`), Werte in Zeilen rechts
   (`FormRow`). Datum (`DateInput`, „23. Dez. 2026“) und Uhrzeit sind graue Pillen.
 - „Beginn“ und „Ende“ haben je Tag und Uhrzeit. Reine Termine können über mehrere Tage gehen

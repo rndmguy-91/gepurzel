@@ -18,7 +18,7 @@ import { DateInput } from '../components/DateInput';
 import { ActionRow, FormGroup, FormRow, ListGroup, ListRow, SwitchRow } from '../components/List';
 import { Notice } from '../components/Notice';
 import { FormError } from '../components/FormError';
-import { PageStack } from '../components/PageStack';
+import { Collapse, PageStack } from '../components/PageStack';
 import { remindersValue } from '../components/ReminderPages';
 import { EntryHeader, Sheet } from '../components/Sheet';
 import { TimeInput } from '../components/TimeInput';
@@ -105,21 +105,16 @@ function SlotFields({
 
   return (
     <>
-      <FormRow label="Datum">
+      <FormRow label="Beginn">
         <DateInput
-          label="Datum"
+          label="Beginn, Datum"
           value={plannedDate}
           onChange={(day) => day && onChange(withStartDate(value, day))}
         />
-      </FormRow>
-
-      <SwitchRow icon={CalendarBlankIcon} label="Ganztägig" checked={allDay} onChange={setAllDay} />
-
-      {startMinute !== null && (
-        <FormRow label="Beginn">
+        {startMinute !== null && (
           <TimeInput label="Beginn" value={minuteToTime(startMinute)} onChange={setStartTime} />
-        </FormRow>
-      )}
+        )}
+      </FormRow>
 
       <FormRow label="Ende">
         <DateInput
@@ -139,11 +134,11 @@ function SlotFields({
 
       {!multiDay && value.endDate && <Notice tone="warning">{MULTI_DAY_TASK}</Notice>}
 
-      {startMinute !== null && (
+      <Collapse open={!allDay}>
         <div className="list-row form-row">
           <div className="duration-chips" role="group" aria-label="Dauer">
             {DURATIONS.map((d) => {
-              const selected = end !== null && end - startMinute === d.minutes;
+              const selected = startMinute !== null && end === startMinute + d.minutes;
               return (
                 <button
                   key={d.minutes}
@@ -151,8 +146,10 @@ function SlotFields({
                   className={selected ? 'chip selected' : 'chip'}
                   aria-pressed={selected}
                   // eine Aufgabe geht nicht über Mitternacht hinaus
-                  disabled={!multiDay && startMinute + d.minutes > MINUTES_PER_DAY}
-                  onClick={() => onChange(withEnd(value, startMinute + d.minutes))}
+                  disabled={!multiDay && (startMinute ?? 0) + d.minutes > MINUTES_PER_DAY}
+                  onClick={() =>
+                    startMinute !== null && onChange(withEnd(value, startMinute + d.minutes))
+                  }
                 >
                   {d.label}
                 </button>
@@ -160,7 +157,9 @@ function SlotFields({
             })}
           </div>
         </div>
-      )}
+      </Collapse>
+
+      <SwitchRow icon={CalendarBlankIcon} label="Ganztägig" checked={allDay} onChange={setAllDay} />
     </>
   );
 }

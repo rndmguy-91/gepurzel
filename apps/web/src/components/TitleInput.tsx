@@ -1,21 +1,36 @@
 import { useLayoutEffect, useRef } from 'react';
 import { plainLabel } from '../lib/noAutofill';
 
-/** Textfeld so hoch wie sein Inhalt */
-function useAutoHeight(value: string) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
-  return ref;
+function fitHeight(el: HTMLTextAreaElement) {
+  el.style.height = 'auto';
+  el.style.height = `${el.scrollHeight}px`;
 }
 
 /**
- * Notiz direkt unter dem Titel in derselben Gruppe, ohne Rahmen; wächst mit.
+ * Textfeld so hoch wie sein Inhalt. Gemessen wird auch, sobald sich die Breite ändert: Beim
+ * Einhängen ist der Sheet noch geschlossen (Höhe 0), erst danach öffnet er sich.
  */
+function useAutoHeight(value: string) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    if (ref.current) fitHeight(ref.current);
+  }, [value]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let width = 0;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitHeight(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return ref;
+}
+
+/** Notiz direkt unter dem Titel in derselben Gruppe, ohne Bezeichnung und Trennlinie; wächst mit. */
 export function NoteInput({
   label = 'Notiz',
   placeholder = 'Notiz hinzufügen',

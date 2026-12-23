@@ -21,7 +21,7 @@
   --color-text-primary: #262621;
   --color-text-secondary: #6f6b62;
   --color-text-tertiary: #8b867b; /* Pfeile, Zusatzsymbole */
-  --color-text-placeholder: #8b867b;
+  --color-text-placeholder: var(--color-text-secondary);
   --color-text-disabled: #aaa59a;
 
   /* ---------- Akzent (aus der Primärfarbe abgeleitet, siehe lib/theme.ts) ---------- */
@@ -56,7 +56,7 @@
   --font-size-sm: 0.8125rem; /* 13px – Zweitzeile, Navigation, Chips */
   --font-size-md: 1rem; /* 16px – Listen, Fließtext, Eingaben (kleiner zoomt iOS hinein) */
   --font-size-lg: 1.125rem; /* 18px – Abschnittsüberschrift */
-  --font-size-xl: 1.375rem; /* 22px – Titel eines Eintrags */
+  --font-size-xl: 1.5rem; /* 24px – Titel eines Eintrags */
   --font-size-2xl: 1.75rem; /* 28px – Seitentitel */
 
   --font-weight-medium: 500;
@@ -113,6 +113,11 @@
   --shadow-floating: 0 1px 2px rgb(var(--shadow-rgb) / 5%), 0 6px 20px rgb(var(--shadow-rgb) / 10%);
   --shadow-menu: 0 2px 6px rgb(var(--shadow-rgb) / 5%), 0 12px 32px rgb(var(--shadow-rgb) / 14%);
   --shadow-sheet: 0 -4px 32px rgb(var(--shadow-rgb) / 12%);
+  /* Setzt den Sheet nach unten fort: iOS lässt hinter Tastatur und Formular-Leiste sonst die
+     abgedunkelte Seite durchscheinen */
+  --sheet-underlay:
+    0 8rem var(--color-background), 0 16rem var(--color-background),
+    0 24rem var(--color-background), 0 32rem var(--color-background);
   --blur-floating: 16px;
 
   /* ---------- Größen ---------- */

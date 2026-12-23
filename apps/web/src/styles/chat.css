@@ -159,15 +159,49 @@ html.keyboard-open .chat-sheet .sheet-body {
   color: color-mix(in srgb, var(--color-primary-text) 58%, var(--color-surface));
 }
 
-.speaking .chat-word,
-.speaking .chat-blaa {
-  animation: chat-word-in 180ms ease-out;
+.speaking .chat-blaa > span {
+  animation: chat-word-in 280ms ease-out;
+}
+
+/* Übersetzen: die Antwort liegt über der Blå-Sprache, Wort für Wort blendet eins ins andere */
+.chat-text.translating {
+  position: relative;
+  overflow: hidden;
+}
+
+.translating > .chat-blaa {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.translating > .chat-blaa > span {
+  animation: chat-word-out calc(var(--word-fade) * 0.7) ease-in-out var(--word-delay) both;
+}
+
+.chat-translation {
+  justify-self: start;
+}
+
+.chat-translation .chat-word {
+  animation: chat-word-in var(--word-fade) ease-in-out var(--word-delay) both;
 }
 
 @keyframes chat-word-in {
   from {
     opacity: 0;
   }
+}
+
+@keyframes chat-word-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Verweise und Hinweise kommen nach der Antwort ebenso weich dazu */
+.chat-extras.arriving {
+  animation: chat-word-in 400ms ease-out;
 }
 
 /* Angelegte und geänderte Objekte: die gemeinsamen Listenzeilen, getönt in der weißen Blase */
@@ -249,8 +283,8 @@ html.keyboard-open .chat-sheet .sheet-body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .speaking .chat-word,
-  .speaking .chat-blaa {
+  .speaking :is(.chat-word, .chat-blaa > span),
+  .chat-extras.arriving {
     animation: none;
   }
 }

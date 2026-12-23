@@ -1,5 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BLAA_MAX_WORDS, blaaDelay, createBlaa, renewWord, translationMs } from '../lib/blaa';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  BLAA_MAX_WORDS,
+  blaaDelay,
+  createBlaa,
+  renewWord,
+  translationMs,
+  WORD_FADE_MS,
+} from '../lib/blaa';
 import { prefersReducedMotion } from '../lib/reducedMotion';
 import { countWords, type Block } from '../lib/richText';
 import { RichText } from './RichText';
@@ -9,8 +16,9 @@ type Spoken = { id: number; text: string };
 /**
  * Der Hai spricht: Wörter der Blå-Sprache erscheinen eins nach dem anderen. Dauert es länger,
  * erneuern sie sich an Ort und Stelle, statt die Blase wachsen zu lassen. Sobald `answer` da
- * ist, ersetzt die Antwort sie von links nach rechts; danach meldet `onDone` Vollzug.
- * Hält den schnellen Zustand für sich: der übrige Verlauf rendert dabei nicht neu.
+ * ist, liegt sie an derselben Stelle über der Blå-Sprache: Wort für Wort blendet die eine aus
+ * und die andere ein, die Blase wächst weich auf ihre neue Größe. Danach meldet `onDone` Vollzug.
+ * Das Überblenden macht allein CSS (`--word-delay`); der übrige Verlauf rendert nicht neu.
  */
 export function BlaaText({
   answer,
@@ -25,8 +33,6 @@ export function BlaaText({
   const [spoken, setSpoken] = useState<Spoken[]>(() =>
     Array.from({ length: still ? 6 : 1 }, (_, id) => ({ id, text: next() })),
   );
-  /** Übersetzter Anteil, 0 bis 1 */
-  const [progress, setProgress] = useState(0);
   const translating = answer !== null;
   const lastId = useRef(1000);
 
@@ -58,47 +64,80 @@ export function BlaaText({
     done.current = onDone;
   }, [onDone]);
 
-  // Übersetzen, sobald die Antwort da ist
-  useEffect(() => {
-    if (!answer) return;
-    const duration = still ? 0 : translationMs(countWords(answer));
-    let frame = 0;
-    let started: number | null = null;
-    const step = (now: number) => {
-      started ??= now;
-      const part = duration === 0 ? 1 : Math.min(1, (now - started) / duration);
-      setProgress(part);
-      if (part < 1) frame = requestAnimationFrame(step);
-      else done.current();
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [answer, still]);
+  const box = useRef<HTMLDivElement>(null);
+  const blaa = useRef<HTMLParagraphElement>(null);
+  /** Größe der Blase, solange nur Blå dasteht */
+  const size = useRef({ width: 0, height: 0 });
+  const spread = answer && !still ? translationMs(countWords(answer)) : 0;
 
   // Ausgetauschte Wörter sind verschieden lang: einmal erreichte Höhe halten, solange er wartet
-  const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
-    if (translating) el.style.minHeight = '';
-    else el.style.minHeight = `${el.offsetHeight}px`;
+    if (!el || translating) return;
+    el.style.minHeight = `${el.offsetHeight}px`;
+    size.current = { width: el.offsetWidth, height: el.offsetHeight };
   }, [spoken, translating]);
 
+  // Die Antwort ist da: Blase von der alten auf die neue Größe, dabei bleiben beide Texte in
+  // ihrer eigenen Breite stehen und brechen nicht um
+  useLayoutEffect(() => {
+    const el = box.current;
+    const text = el?.querySelector<HTMLElement>('.chat-translation');
+    if (!translating || still || !el || !text || !blaa.current) return;
+    const from = size.current;
+    blaa.current.style.width = `${from.width}px`;
+    el.style.minHeight = '';
+    text.style.width = '';
+    // Aufgerundet: eine abgeschnittene Nachkommastelle würde das letzte Wort umbrechen
+    const width = Math.ceil(text.getBoundingClientRect().width);
+    text.style.width = `${width}px`;
+    const height = text.offsetHeight;
+    const grow = el.animate(
+      [
+        { width: `${from.width}px`, height: `${from.height}px` },
+        { width: `${width}px`, height: `${height}px` },
+      ],
+      { duration: WORD_FADE_MS + spread * 0.6, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+    );
+    return () => grow.cancel();
+  }, [translating, still, spread]);
+
+  useEffect(() => {
+    if (!translating) return;
+    const timer = window.setTimeout(() => done.current(), still ? 0 : spread + WORD_FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [translating, still, spread]);
+
   const total = answer ? countWords(answer) : 0;
-  const shown = Math.floor(progress * total);
-  const rest = spoken.slice(Math.floor(progress * spoken.length));
+  // Beide Texte laufen im selben Takt; ist die Antwort kürzer, geht der Rest zügig mit
+  const step = total > 1 ? spread / (total - 1) : 0;
+  const blaaStep = Math.min(step || Infinity, spread / spoken.length);
   return (
-    <div ref={box} className="chat-text">
-      <RichText
-        blocks={answer ?? []}
-        shown={shown}
-        tail={rest.map((w, i) => (
-          <span key={w.id} className="chat-blaa">
+    <div
+      ref={box}
+      className={translating ? 'chat-text translating' : 'chat-text'}
+      style={{ '--word-fade': `${WORD_FADE_MS}ms` } as CSSProperties}
+    >
+      {answer && (
+        <div className="chat-text chat-translation">
+          <RichText blocks={answer} wordDelay={(i) => i * step} />
+        </div>
+      )}
+      <p ref={blaa} className="chat-blaa">
+        {spoken.map((w, i) => (
+          <span
+            key={w.id}
+            style={
+              translating
+                ? ({ '--word-delay': `${Math.round(i * blaaStep)}ms` } as CSSProperties)
+                : undefined
+            }
+          >
             {i > 0 && ' '}
             {w.text}
           </span>
         ))}
-      />
+      </p>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { countWords, type Block, type Word } from '../lib/richText';
 
 function WordView({ word }: { word: Word }) {
@@ -12,40 +12,33 @@ function WordView({ word }: { word: Word }) {
 }
 
 /**
- * Formatierter Text, auf Wunsch nur die ersten `shown` Wörter. `tail` steht direkt hinter dem
- * letzten sichtbaren Wort (die noch nicht übersetzte Blå-Sprache).
+ * Formatierter Text. Mit `wordDelay` erscheint jedes Wort einzeln, nach so vielen ms
+ * (Einblenden: `.chat-translation` in chat.css).
  */
 export function RichText({
   blocks,
-  shown = Infinity,
-  tail,
+  wordDelay,
 }: {
   blocks: Block[];
-  shown?: number;
-  tail?: ReactNode;
+  wordDelay?: (index: number) => number;
 }) {
-  const visible = blocks.flatMap((block, index) => {
+  const delay = (index: number) =>
+    wordDelay && ({ '--word-delay': `${Math.round(wordDelay(index))}ms` } as CSSProperties);
+  return blocks.map((block, index) => {
     const start = countWords(blocks.slice(0, index));
-    return shown > start ? [{ block, index, words: block.words.slice(0, shown - start) }] : [];
-  });
-  if (visible.length === 0) return <p>{tail}</p>;
-  return visible.map(({ block, index, words }, i) => {
-    const content = (
-      <>
-        {words.map((word, w) => (
-          <Fragment key={w}>
-            {word.newline ? <br /> : w > 0 && ' '}
-            <span className="chat-word">
-              <WordView word={word} />
-            </span>
-          </Fragment>
-        ))}
-        {i === visible.length - 1 && tail && <> {tail}</>}
-      </>
-    );
+    const content = block.words.map((word, w) => (
+      <Fragment key={w}>
+        {word.newline ? <br /> : w > 0 && ' '}
+        <span className="chat-word" style={delay(start + w)}>
+          <WordView word={word} />
+        </span>
+      </Fragment>
+    ));
     return block.kind === 'item' ? (
       <div key={index} className="chat-item" role="listitem">
-        <span>{block.marker}</span>
+        <span className="chat-word" style={delay(start)}>
+          {block.marker}
+        </span>
         <p>{content}</p>
       </div>
     ) : (

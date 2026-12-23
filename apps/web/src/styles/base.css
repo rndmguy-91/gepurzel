@@ -176,7 +176,7 @@ input[autocomplete='off']::-webkit-credentials-auto-fill-button {
 
 /* Platz unter dem Inhalt, damit die feste Eingabe nichts verdeckt */
 .has-composer {
-  padding-bottom: calc(var(--size-input-bar) + var(--page-padding-bottom));
+  padding-bottom: calc(var(--size-tabbar) + var(--page-padding-bottom));
 }
 
 .page-header {
