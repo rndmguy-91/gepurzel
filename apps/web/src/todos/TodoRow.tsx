@@ -196,7 +196,7 @@ export function TodoRow({
         }
         onClick={() => onOpen(todo)}
       />
-      {scheduling && <ScheduleSheet task={todo} onClose={() => setScheduling(false)} />}
+      <ScheduleSheet open={scheduling} task={todo} onClose={() => setScheduling(false)} />
     </>
   );
 }

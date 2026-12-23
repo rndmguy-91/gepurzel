@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { CalendarEventDto } from './calendar';
+import type { MealDraft } from './meal-plans';
+import type { RecipeDto } from './recipes';
 import type { ReminderDto } from './reminders';
 import type { ShoppingItemDto, ShoppingListDto } from './shopping';
 import type { TodoDto } from './todos';
@@ -26,7 +28,15 @@ export const aiChatInputSchema = z.object({
 export type AiChatInput = z.input<typeof aiChatInputSchema>;
 
 /** Daten, die nach einer KI-Aktion in der App neu geladen werden müssen */
-export const aiDataKeys = ['todos', 'events', 'reminders', 'shopping', 'projects'] as const;
+export const aiDataKeys = [
+  'todos',
+  'events',
+  'reminders',
+  'shopping',
+  'projects',
+  'recipes',
+  'meals',
+] as const;
 export type AiDataKey = (typeof aiDataKeys)[number];
 
 /** Ausgeführte Aktion, zur Anzeige unter der Antwort */
@@ -39,6 +49,7 @@ export const aiReferenceTypes = [
   'reminder',
   'shopping_list',
   'shopping_item',
+  'recipe',
 ] as const;
 export type AiReferenceType = (typeof aiReferenceTypes)[number];
 export type AiReferenceKey = { type: AiReferenceType; id: string };
@@ -68,6 +79,7 @@ export type AiResolvedReference = { id: string } & (
     }
   | { type: 'shopping_list'; list: ShoppingListDto | null }
   | { type: 'shopping_item'; item: ShoppingItemDto | null; list: ShoppingListDto | null }
+  | { type: 'recipe'; recipe: RecipeDto | null }
 );
 
 /** Verweise erneut nachschlagen, z. B. nach dem Bearbeiten oder Löschen aus dem Chat heraus */
@@ -91,4 +103,6 @@ export type AiChatReply = {
   /** ihr aktueller Stand, in derselben Reihenfolge */
   resolved: AiResolvedReference[];
   invalidate: AiDataKey[];
+  /** Vorschlag für den Wochenplan; verbindlich erst, wenn die Person ihn in der App übernimmt */
+  mealDraft?: MealDraft;
 };

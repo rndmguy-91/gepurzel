@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Member } from '@gepurzel/shared';
 import { CalendarTools } from './calendar.tools';
 import { HouseholdTools } from './household.tools';
+import { MealTools } from './meal.tools';
 import { ReminderTools } from './reminder.tools';
 import { ShoppingTools } from './shopping.tools';
 import { TaskTools } from './task.tools';
@@ -52,6 +53,7 @@ function registry() {
     new CalendarTools({} as never, todos as never),
     new ShoppingTools({ list: async () => [] } as never, {} as never),
     new ReminderTools({} as never),
+    new MealTools({} as never, {} as never, {} as never, {} as never, {} as never),
   ];
   return { registry: new ToolRegistry(sets), created };
 }
@@ -88,6 +90,7 @@ describe('ToolRegistry', () => {
         'create_event',
         'add_shopping_items',
         'create_reminder',
+        'create_meal_plan_draft',
       ]),
     );
     for (const d of definitions) {

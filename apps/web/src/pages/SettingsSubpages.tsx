@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckIcon,
   EyedropperIcon,
+  CookingPotIcon,
   FileArrowUpIcon,
   HouseIcon,
   KeyIcon,
@@ -27,6 +28,7 @@ import {
   useSwitchHousehold,
   useUpdateProfile,
 } from '../auth';
+import { MealSettingsSheet } from '../meals/MealSettingsSheet';
 import { Avatar } from '../components/Avatar';
 import { Field } from '../components/Field';
 import { FormError } from '../components/FormError';
@@ -63,6 +65,7 @@ export function ProfilePage({ me }: { me: Me }) {
  * Google Kalender ist vorerst ausgeblendet (settings/GoogleSection.tsx bleibt bestehen).
  */
 export function HouseholdAdminPage({ me }: { me: Me }) {
+  const [mealSettings, setMealSettings] = useState(false);
   const members = useQuery({
     queryKey: ['household', 'members'],
     queryFn: () => api<Member[]>('/household/members'),
@@ -73,6 +76,18 @@ export function HouseholdAdminPage({ me }: { me: Me }) {
       <MyHouseholds me={me} />
 
       <Members me={me} members={members.data} />
+
+      <Section title="Essen">
+        <ListGroup>
+          <ListRow
+            icon={CookingPotIcon}
+            label="Vorgaben für den Wochenplan"
+            detail="Kochtage, Portionen, Vorlieben, Einkaufsliste"
+            onClick={() => setMealSettings(true)}
+          />
+        </ListGroup>
+      </Section>
+      <MealSettingsSheet open={mealSettings} onClose={() => setMealSettings(false)} />
 
       <Section title="Daten">
         <ListGroup>

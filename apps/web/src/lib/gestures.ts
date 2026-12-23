@@ -172,8 +172,10 @@ export function useSwipe(
     let start: (Point & { t: number }) | null = null;
 
     const onStart = (e: TouchEvent) => {
+      // Ein Sheet darüber gehört nicht zur Seite, auch wenn er in ihr eingehängt ist
+      const other = (e.target as Element).closest('dialog') !== el.closest('dialog');
       start =
-        e.touches.length === 1
+        e.touches.length === 1 && !other
           ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY, t: Date.now() }
           : null;
     };

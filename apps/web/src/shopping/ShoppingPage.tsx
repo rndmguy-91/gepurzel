@@ -1,12 +1,18 @@
-import { createElement, useEffect, useMemo, useRef, useState } from 'react';
-import { ListBulletsIcon, ShoppingCartIcon, SquaresFourIcon } from '@phosphor-icons/react';
+import { useMemo, useRef, useState, type ComponentProps } from 'react';
+import {
+  ImageSquareIcon,
+  ListBulletsIcon,
+  ShoppingCartIcon,
+  SquaresFourIcon,
+} from '@phosphor-icons/react';
 import {
   canonicalName,
   isKnownArticle,
   parseShoppingInput,
-  quantitySuggestions,
+  profileFor,
   searchCatalog,
   shoppingCategories,
+  shortQuantity,
   sortByStore,
   standardCategoryOrder,
   type ShoppingCategory,
@@ -19,29 +25,17 @@ import { FormError } from '../components/FormError';
 import { ListGroup, ListRow } from '../components/List';
 import {
   useAddShoppingItem,
+  useCatalog,
   useShopping,
   useShoppingArticles,
   useShoppingLists,
   useUpdateShoppingItem,
 } from '../data/hooks';
-import { articleIcon } from './articleIcons';
+import { ArticleBadge, ArticleIcon } from './ArticleIcon';
+import { IconPicker } from './IconPicker';
+import { QuantityPanel } from './QuantityPanel';
 import { useSelectedStore } from './selectedStore';
 import { StoreMenu } from './StoreMenu';
-
-/** Zuletzt geöffnete Einkaufsliste dieses Geräts */
-export const LAST_LIST_KEY = 'gepurzel.einkaufsliste';
-
-/** Icon des Artikels, sonst sein Anfangsbuchstabe, auf der Kategorienfarbe. */
-export function ArticleBadge({ name }: { name: string }) {
-  // createElement statt <Icon />: das Icon ist eine feste Komponente aus Phosphor, die nur
-  // nachgeschlagen wird (die Lint-Regel würde sonst eine „neu erzeugte“ Komponente vermuten)
-  const icon = articleIcon(name);
-  return (
-    <span className="article-badge" aria-hidden>
-      {icon ? createElement(icon) : name.charAt(0).toUpperCase()}
-    </span>
-  );
-}
 
 const itemLabel = (item: ShoppingItemDto) =>
   `${item.name}${item.quantity ? `, ${item.quantity}` : ''}${item.done ? ', wieder hinzufügen' : ', gekauft'}`;
@@ -53,7 +47,7 @@ export function ItemRow({ item, onClick }: { item: ShoppingItemDto; onClick: () 
       <ListRow
         done={item.done}
         data-category={item.category}
-        leading={<ArticleBadge name={item.name} />}
+        leading={<ArticleBadge name={item.name} icon={item.icon} />}
         leadingSize="badge"
         label={item.name}
         value={item.quantity}
@@ -99,29 +93,55 @@ function Items({
 /** Kategorien, die man einem unbekannten Artikel geben kann („Sonstiges“ ist er schon). */
 const pickableCategories = standardCategoryOrder.filter((c) => c !== 'other');
 
-/** Kachel mit Kategorienfarbe, Icon oder Anfangsbuchstabe, Name und Menge. */
-export function ItemTile({ item, onClick }: { item: ShoppingItemDto; onClick: () => void }) {
+/** Kachel in Kategorienfarbe: oben das Icon, darunter der Name und die Menge als kleine Box. */
+function ArticleTile({
+  article,
+  quantity = null,
+  className = '',
+  ...button
+}: {
+  article: Pick<ShoppingItemDto, 'name' | 'icon' | 'category'>;
+  quantity?: string | null;
+} & ComponentProps<'button'>) {
   return (
     <button
       type="button"
-      className={item.done ? 'shop-tile done' : 'shop-tile'}
-      data-category={item.category}
-      title={shoppingCategories[item.category]}
-      onClick={onClick}
-      aria-label={itemLabel(item)}
+      className={`shop-tile ${className}`.trim()}
+      data-category={article.category}
+      title={shoppingCategories[article.category]}
+      {...button}
     >
-      <ArticleBadge name={item.name} />
-      <span className="shop-name">{item.name}</span>
-      {item.quantity && <span className="shop-quantity">{item.quantity}</span>}
+      <span className="shop-icon" aria-hidden>
+        <ArticleIcon name={article.name} icon={article.icon} large />
+      </span>
+      <span className="shop-text">
+        <span className="shop-name">{article.name}</span>
+        {quantity && <span className="shop-quantity">{shortQuantity(quantity)}</span>}
+      </span>
     </button>
   );
 }
+
+function ItemTile({ item, onClick }: { item: ShoppingItemDto; onClick: () => void }) {
+  return (
+    <ArticleTile
+      article={item}
+      quantity={item.quantity}
+      className={item.done ? 'done' : undefined}
+      onClick={onClick}
+      aria-label={itemLabel(item)}
+    />
+  );
+}
+
+/** Bis zu so vielen Vorschlägen reicht eine Zeile, darüber werden es zwei */
+const SUGGESTIONS_PER_ROW = 4;
 
 /**
  * Einkaufsliste wie in Bring: tippen, Enter, weitertippen – die Tastatur bleibt offen.
  * - Mengen direkt mitschreiben: „2 kg Kartoffeln“, „Milch 2 l“, „3x Joghurt“
  * - Vorschläge antippen fügt sofort hinzu
- * - Danach erscheinen passende Mengen für den gerade hinzugefügten Artikel (optional)
+ * - Danach erscheint die Mengenleiste für den gerade hinzugefügten Artikel (optional)
  * - Unbekannte Artikel merkt sich der Haushalt; einmal nach der Kategorie gefragt
  * Artikel stehen als Kacheln in der Laufreihenfolge des gewählten Markts,
  * Antippen = gekauft.
@@ -129,14 +149,11 @@ export function ItemTile({ item, onClick }: { item: ShoppingItemDto; onClick: ()
 export function ShoppingPage() {
   const { listId } = useParams();
   const lists = useShoppingLists();
-  // Für die Vorschau auf der Essen-Startseite: zuletzt geöffnete Liste
-  useEffect(() => {
-    if (listId) localStorage.setItem(LAST_LIST_KEY, listId);
-  }, [listId]);
   const shopping = useShopping(listId);
   const add = useAddShoppingItem();
   const update = useUpdateShoppingItem();
   const own = useShoppingArticles().data;
+  const catalog = useCatalog();
   const { store } = useSelectedStore();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
@@ -146,7 +163,7 @@ export function ShoppingPage() {
     askQuantity: boolean;
     askCategory: boolean;
   } | null>(null);
-  const [customQuantity, setCustomQuantity] = useState('');
+  const [pickingIcon, setPickingIcon] = useState(false);
   const [view, setView] = useState<ShoppingView>(() =>
     localStorage.getItem(VIEW_KEY) === 'liste' ? 'liste' : 'kacheln',
   );
@@ -161,16 +178,15 @@ export function ShoppingPage() {
 
   const parsed = parseShoppingInput(text);
   const suggestions = useMemo(
-    () => (parsed.name.length >= 1 ? searchCatalog(parsed.name, 8, own) : []),
-    [parsed.name, own],
+    () => (parsed.name.length >= 1 ? searchCatalog(parsed.name, catalog, 16, own) : []),
+    [parsed.name, catalog, own],
   );
 
   function addItem(name: string, quantity: string | null) {
-    const finalName = canonicalName(name.trim(), own);
+    const finalName = canonicalName(name.trim(), catalog, own);
     if (!finalName) return;
-    const isNew = !isKnownArticle(finalName, own);
+    const isNew = !isKnownArticle(finalName, catalog, own);
     setText('');
-    setCustomQuantity('');
     add.mutate(
       { listId: listId!, name: finalName, quantity },
       {
@@ -198,9 +214,8 @@ export function ShoppingPage() {
   }
 
   function setQuantity(quantity: string) {
-    if (!lastAdded || !quantity.trim()) return;
-    update.mutate({ id: lastAdded.item.id, input: { quantity: quantity.trim() } });
-    setCustomQuantity('');
+    if (!lastAdded) return;
+    update.mutate({ id: lastAdded.item.id, input: { quantity } });
     answered({ askQuantity: false });
   }
 
@@ -210,20 +225,43 @@ export function ShoppingPage() {
     answered({ askCategory: false });
   }
 
+  function setIcon(icon: string) {
+    if (!lastAdded) return;
+    update.mutate({ id: lastAdded.item.id, input: { icon } });
+    setLastAdded({ ...lastAdded, item: { ...lastAdded.item, icon } });
+    setPickingIcon(false);
+  }
+
   function submitText() {
     if (!parsed.name) return;
     // Halbes Wort („Gurk“) → erster passender Vorschlag („Gurke“), sonst genau das Getippte
-    const first = suggestions[0]?.name;
-    const completes =
-      first !== undefined &&
-      first.toLowerCase().startsWith(parsed.name.toLowerCase()) &&
-      !isKnownArticle(parsed.name, own);
-    addItem(completes ? first : parsed.name, parsed.quantity);
+    const first = suggestions[0];
+    const completes = first?.completes && !isKnownArticle(parsed.name, catalog, own);
+    addItem(completes ? first.name : parsed.name, parsed.quantity);
   }
 
   // Eine durchgehende Kachelfläche in der Laufreihenfolge des gewählten Markts
   const sorted = sortByStore(open, store?.categoryOrder ?? standardCategoryOrder);
   const showQuestions = lastAdded !== null && !text;
+
+  // Artikel, die der Katalog nicht kennt, bekommen auf Wunsch ein eigenes Icon
+  const iconButton = lastAdded && catalog.spelling(lastAdded.item.name) === undefined && (
+    <button
+      type="button"
+      className={lastAdded.item.icon ? 'chip selected' : 'chip'}
+      onPointerDown={keepFocus}
+      onClick={() => setPickingIcon(true)}
+    >
+      <span className="chip-icon" aria-hidden>
+        {lastAdded.item.icon ? (
+          <ArticleIcon name={lastAdded.item.name} icon={lastAdded.item.icon} />
+        ) : (
+          <ImageSquareIcon />
+        )}
+      </span>
+      Icon
+    </button>
+  );
 
   const showSuggestions = text.length > 0 && suggestions.length > 0;
 
@@ -300,20 +338,24 @@ export function ShoppingPage() {
           (showSuggestions || showQuestions || add.error) && (
             <>
               {showSuggestions && (
-                <div className="chips" aria-label="Vorschläge, antippen fügt hinzu">
+                <div
+                  className={
+                    suggestions.length > SUGGESTIONS_PER_ROW
+                      ? 'suggestion-tiles two-rows'
+                      : 'suggestion-tiles'
+                  }
+                  // Bei jeder neuen Eingabe wieder am Anfang beginnen
+                  key={parsed.name}
+                  role="group"
+                  aria-label="Vorschläge, antippen fügt hinzu"
+                >
                   {suggestions.map((s) => (
-                    <button
+                    <ArticleTile
                       key={s.name}
-                      type="button"
-                      className="chip with-badge"
-                      data-category={s.category}
+                      article={s}
                       onPointerDown={keepFocus}
                       onClick={() => addItem(s.name, parsed.quantity)}
-                    >
-                      <ArticleBadge name={s.name} />
-                      {s.name}
-                      {parsed.quantity && <span className="muted">{parsed.quantity}</span>}
-                    </button>
+                    />
                   ))}
                 </div>
               )}
@@ -323,6 +365,7 @@ export function ShoppingPage() {
                     <strong>{lastAdded.item.name}</strong> ist neu. In welche Kategorie?
                   </span>
                   <div className="chips scroll-row">
+                    {!lastAdded.askQuantity && iconButton}
                     {pickableCategories.map((category) => (
                       <button
                         key={category}
@@ -340,45 +383,30 @@ export function ShoppingPage() {
                 </div>
               )}
               {showQuestions && lastAdded.askQuantity && (
-                <div className="composer-question">
-                  <span>
-                    Menge für <strong>{lastAdded.item.name}</strong>?
-                  </span>
-                  <div className="chips">
-                    {quantitySuggestions(lastAdded.item.name).map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        className="chip"
-                        onPointerDown={keepFocus}
-                        onClick={() => setQuantity(q)}
-                      >
-                        {q}
-                      </button>
-                    ))}
-                    <input
-                      className="chip-input"
-                      autoComplete="off"
-                      value={customQuantity}
-                      onChange={(e) => setCustomQuantity(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          setQuantity(customQuantity);
-                        }
-                      }}
-                      placeholder="Andere"
-                      aria-label="Eigene Menge"
-                      enterKeyHint="done"
-                    />
-                  </div>
-                </div>
+                <QuantityPanel
+                  key={lastAdded.item.id}
+                  name={lastAdded.item.name}
+                  profile={profileFor(lastAdded.item.name, catalog)}
+                  leading={iconButton}
+                  onPick={setQuantity}
+                  onSkip={() => answered({ askQuantity: false })}
+                />
               )}
               <FormError error={add.error} />
             </>
           )
         }
       />
+      {lastAdded && (
+        <IconPicker
+          name={lastAdded.item.name}
+          current={lastAdded.item.icon}
+          catalog={catalog}
+          open={pickingIcon}
+          onPick={setIcon}
+          onClose={() => setPickingIcon(false)}
+        />
+      )}
     </div>
   );
 }

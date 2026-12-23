@@ -161,39 +161,102 @@
 }
 
 .shop-tile {
-  display: grid;
-  align-content: start;
-  justify-items: center;
-  gap: var(--space-1);
+  position: relative;
+  /* Icon, Name und Menge stehen als Block in der Mitte: oben und unten gleich viel Platz */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-half);
   min-width: 0;
-  min-height: var(--size-tile-grid);
-  padding: var(--space-3) var(--space-2) var(--space-2);
+  aspect-ratio: 1;
+  padding: var(--space-1);
+  overflow: hidden;
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--tag, var(--color-surface));
+  color: var(--color-category-on);
+  font-size: var(--font-size-xs);
   text-align: center;
-  transition: background-color var(--duration-fast) var(--easing-standard);
+  transition: filter var(--duration-fast) var(--easing-standard);
 }
 
 .shop-tile:active {
-  background: var(--color-surface-secondary);
+  filter: brightness(0.94);
 }
 
 .shop-tile.done {
   opacity: 0.6;
 }
 
-.shop-name {
-  max-width: 100%;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-snug);
-  hyphens: auto;
-  overflow-wrap: anywhere;
+.shop-icon {
+  display: grid;
+  place-items: center;
+  /* Überall gleich groß; nur wenn es sehr eng wird (kleines Handy, langer Name), etwas kleiner */
+  flex: 0 1 auto;
+  width: 50%;
+  min-height: 0;
+  aspect-ratio: 1;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-semibold);
 }
 
+/* Name und Menge folgen direkt aufeinander, auch wenn der Name nur eine Zeile braucht */
+.shop-text {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  gap: var(--space-half);
+  width: 100%;
+}
+
+/* Phosphor füllt seine Fläche stärker aus als die Food-Icons */
+.shop-icon svg {
+  width: 84%;
+  height: 84%;
+}
+
+.shop-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+
+/* Vorschläge beim Tippen: kleine Kacheln, seitlich scrollbar. Spaltenweise gefüllt, damit die
+   besten Treffer links stehen */
+.suggestion-tiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--size-tile-small);
+  justify-content: start;
+  gap: var(--control-gap);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.suggestion-tiles.two-rows {
+  grid-template-rows: repeat(2, auto);
+}
+
+/* Menge: kleine, dunklere Box direkt unter dem Namen */
 .shop-quantity {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-xs);
+  max-width: 100%;
+  padding: var(--space-half) var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--tag, var(--color-surface)) 82%, var(--color-category-on));
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 details.section > summary {
@@ -244,4 +307,399 @@ details.section > summary::-webkit-details-marker {
 /* Auf dem Seitenhintergrund braucht das Emoji Weiß */
 .profile-head .avatar-emoji {
   background: var(--color-surface);
+}
+
+/* ---------- Einstellungen ---------- */
+.legal-note {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
+
+/* ---------- Rezepte und Wochenplan (meals/) ---------- */
+.recipe-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-tile);
+  height: var(--size-tile);
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-text);
+}
+
+.recipe-thumb.large {
+  width: var(--size-meal);
+  height: var(--size-meal);
+}
+
+/* Bild vor einer Zeile: links, oben und unten gleich weit vom Rand der Gruppe, die Rundung läuft
+   parallel zu deren Ecke. Bei hohen Zeilen wächst es mit. */
+.list-row:has(> .recipe-thumb) {
+  --row-padding-start: var(--list-item-padding-block);
+}
+
+.list-row > .recipe-thumb {
+  align-self: stretch;
+  height: auto;
+  min-height: var(--row-leading);
+  border-radius: calc(var(--radius-card) - var(--list-item-padding-block));
+}
+
+.list-row > .recipe-thumb img {
+  position: absolute;
+  inset: 0;
+}
+
+.recipe-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.page-list {
+  gap: var(--group-gap);
+}
+
+/* Rezepte: Bildkacheln in etwa gleicher Größe, je nach Breite 2, 3, 4 … nebeneinander */
+.page:has(> .recipe-library) {
+  max-width: max(var(--size-content-max), var(--size-library-max));
+}
+
+.recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(var(--size-recipe-tile), calc(50% - var(--space-2))), 1fr)
+  );
+  gap: var(--space-5) var(--space-3);
+}
+
+.recipe-tile {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.recipe-tile .recipe-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 7 / 5;
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-control);
+}
+
+.recipe-tile .recipe-thumb img {
+  position: absolute;
+  inset: 0;
+}
+
+.recipe-tile:active .meal-title {
+  color: var(--color-primary-text);
+}
+
+.recipe {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--group-gap);
+}
+
+.recipe-media {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.recipe-media > :is(img, .recipe-media-empty) {
+  width: 100%;
+  border-radius: var(--radius-card);
+  background: var(--color-primary-subtle);
+}
+
+.recipe-media > img {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+/* Noch kein Bild: flacher, damit das Rezept schnell sichtbar ist */
+.recipe-media-empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 1;
+  color: var(--color-primary-text);
+}
+
+/* liegt in derselben Rasterzeile wie das Bild, Hinweise stehen darunter */
+.recipe-media > :is(img, .recipe-media-empty, .recipe-photo-menu) {
+  grid-area: 1 / 1;
+}
+
+.recipe-photo-menu {
+  z-index: var(--z-raised);
+  place-self: end;
+  margin: var(--space-3);
+}
+
+.recipe-photo-menu:has(.menu-list) {
+  z-index: var(--z-menu);
+}
+
+.recipe-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+.recipe-heading {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.recipe-head h3 {
+  font-size: var(--font-size-xl);
+  overflow-wrap: anywhere;
+}
+
+.recipe-head > :is(p, small) {
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+}
+
+/* Zeit, Portionen, Kalorien mit Symbol */
+.meal-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.meal-facts > span {
+  white-space: nowrap;
+}
+
+.meal-facts .icon-xs {
+  vertical-align: -0.15em;
+}
+
+/* Wochentag klein über dem Namen, beides neben dem Bild */
+.meal-row .list-row-label {
+  display: grid;
+  gap: var(--space-half);
+}
+
+.meal-title {
+  font-weight: var(--font-weight-semibold);
+}
+
+.step-title {
+  display: block;
+  font-weight: var(--font-weight-semibold);
+}
+
+.step-title-input {
+  width: 100%;
+  font-size: var(--font-size-md); /* kleiner zoomt iOS beim Antippen hinein */
+  font-weight: var(--font-weight-semibold);
+}
+
+.step-title-input:focus-visible {
+  outline: none;
+}
+
+/* Hauptaktion, darunter Nebenaktionen als Text, mittig */
+.plan-actions {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: center;
+}
+
+/* Freitext als Hauptsache: gleich mehrere Zeilen hoch */
+.wish textarea {
+  min-height: calc(4 * var(--font-size-md) * var(--line-height-normal));
+}
+
+/* Füllt den Bildschirm: „Noch nichts geplant“ steht in der Mitte, das Hinzufügen ganz unten */
+.page:has(> .meal-plan) {
+  grid-template-rows: auto 1fr;
+  align-content: stretch;
+  min-height: calc(100dvh - env(safe-area-inset-top) - var(--size-navigation));
+}
+
+.meal-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--group-gap);
+}
+
+.meal-plan > .empty-state {
+  flex: 1;
+  align-content: center;
+}
+
+/* Beim Wischen zwischen Wochen gleitet nur der Plan, die Kopfzeile bleibt stehen */
+.page:has(> .meal-plan) > .page-toolbar {
+  view-transition-name: page-toolbar;
+}
+
+/* ---------- Sterne (components/StarRating) ---------- */
+.star-rating {
+  display: flex;
+  flex-shrink: 0;
+  margin-block: calc(-1 * var(--space-2));
+  margin-right: calc(-1 * var(--space-1));
+}
+
+.star-rating button {
+  display: grid;
+  place-items: center;
+  width: calc(var(--size-icon-md) + var(--space-1));
+  height: var(--size-touch);
+  color: var(--color-primary-text);
+}
+
+.star-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.star-value svg {
+  color: var(--color-primary-text);
+}
+
+/* Zubereitung: Nummer oben neben der ersten Zeile, mehr Luft zum Lesen beim Kochen */
+.step-row {
+  align-items: flex-start;
+  padding-block: var(--space-3);
+  line-height: var(--line-height-normal);
+}
+
+.step-number {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--size-check);
+  height: var(--size-check);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.step-row > .step-number {
+  margin-inline: calc((var(--size-badge) - var(--size-check)) / 2);
+}
+
+/* Zutat mit aktueller Menge mitten im Satz; bricht um wie normaler Text */
+.ingredient-ref {
+  padding: 0 var(--space-1);
+  border-radius: var(--space-1);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-text);
+  font-weight: var(--font-weight-medium);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.step-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.step-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.step-card-head .text-button:disabled {
+  opacity: 0.4;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.step-input {
+  min-height: calc(2 * var(--font-size-md) * var(--line-height-normal));
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.step-input:focus {
+  outline: none;
+}
+
+.step-input[data-empty]::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--color-text-placeholder);
+  pointer-events: none;
+}
+
+.step-input .ingredient-ref {
+  cursor: pointer;
+}
+
+.row-input.start {
+  text-align: left;
+}
+
+.day-note {
+  position: relative;
+  z-index: var(--z-raised);
+  width: 100%;
+  font-size: var(--font-size-md); /* kleiner zoomt iOS beim Antippen hinein */
+}
+
+.day-note:focus-visible {
+  outline: none;
+}
+
+.week-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--control-gap);
+}
+
+.week-title {
+  display: grid;
+  flex: 1;
+  gap: var(--space-half);
+  min-width: 0;
+}
+
+/* Die aktuelle Woche */
+.week-title h2[aria-current] {
+  color: var(--color-primary-text);
+}
+
+.week-title h2 {
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-tight);
+}
+
+.meal-card-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+}
+
+.meal-card strong {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
 }

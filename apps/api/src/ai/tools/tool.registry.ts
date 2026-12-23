@@ -1,6 +1,7 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
-import type { AiDataKey, AiReference } from '@gepurzel/shared';
+import type { AiDataKey, AiReference, MealDraft } from '@gepurzel/shared';
+import { toStrictSchema } from '../providers/strict-schema';
 import { ToolError, type AiTool, type ToolContext, type ToolSet } from './tool.types';
 
 /** Alle Werkzeug-Gruppen; neue Gruppen in tools.module.ts ergänzen */
@@ -24,20 +25,8 @@ export type ToolCallResult = {
   /** Angelegte und geänderte Objekte (nur nach Erfolg) */
   references?: AiReference[];
   affects: AiDataKey[];
+  mealDraft?: MealDraft;
 };
-
-/** Schlüsselwörter, die OpenAI im strict-Modus ablehnt; der Server prüft sie trotzdem mit Zod */
-const UNSUPPORTED_KEYS = new Set(['$schema', 'minLength', 'maxLength', 'pattern', 'format']);
-
-function strictSchema(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(strictSchema);
-  if (!node || typeof node !== 'object') return node;
-  return Object.fromEntries(
-    Object.entries(node)
-      .filter(([key]) => !UNSUPPORTED_KEYS.has(key))
-      .map(([key, value]) => [key, strictSchema(value)]),
-  );
-}
 
 const ROLE_RANK = { MEMBER: 0, OWNER: 1 } as const;
 
@@ -69,10 +58,7 @@ export class ToolRegistry {
     return this.available(ctx).map((tool) => ({
       name: tool.name,
       description: tool.description,
-      parameters: strictSchema(z.toJSONSchema(tool.parameters, { target: 'draft-7' })) as Record<
-        string,
-        unknown
-      >,
+      parameters: toStrictSchema(tool.parameters),
     }));
   }
 
@@ -127,6 +113,7 @@ export class ToolRegistry {
         label: result.label,
         references: result.references,
         affects: tool.affects,
+        mealDraft: result.mealDraft,
       };
     } catch (error) {
       if (error instanceof ToolError) return fail(error.message, tool.kind);

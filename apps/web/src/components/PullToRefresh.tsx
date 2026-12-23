@@ -9,6 +9,11 @@ const MAX_PULL = 96;
 /** So lange dreht der Kreis mindestens, damit man das Aktualisieren sieht */
 const MIN_SPIN_MS = 600;
 
+/** Installierte App auf iPhone/iPad: die Seite federt selbst mit dem Finger (base.css) */
+const nativeBounce = () =>
+  CSS.supports('-webkit-touch-callout', 'none') &&
+  window.matchMedia('(display-mode: standalone)').matches;
+
 /** Hier zieht man nicht die Seite: Eingaben, Sheets, Leisten unten */
 const IGNORE = 'dialog, input, textarea, select, .bottom-bar, .composer, [data-no-pull]';
 
@@ -75,7 +80,7 @@ export function PullToRefresh() {
           return;
         } else return;
       }
-      e.preventDefault();
+      if (!nativeBounce()) e.preventDefault();
       // gedämpft: je weiter, desto schwerer
       distance = Math.min(MAX_PULL, Math.max(0, dy) * 0.5);
       setPull(distance);

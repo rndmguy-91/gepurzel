@@ -304,7 +304,23 @@ export function SlotDetail({
  * Startbildschirm (Neu planen). Ein einzelner Termin steht gleich im Detail da, mehrere als
  * Übersicht. Ohne Termine bleibt die Aufgabe ungeplant bestehen.
  */
-export function ScheduleSheet({ task, onClose }: { task: TodoDto; onClose: () => void }) {
+export function ScheduleSheet({
+  open,
+  task,
+  onClose,
+}: {
+  open: boolean;
+  task: TodoDto;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet title={`Einplanen: ${task.title}`} open={open} onClose={onClose} ownHeader>
+      {open && <ScheduleForm task={task} onClose={onClose} />}
+    </Sheet>
+  );
+}
+
+function ScheduleForm({ task, onClose }: { task: TodoDto; onClose: () => void }) {
   const patch = usePatchTodo();
   const [slots, setSlots] = useState<SlotDraft[]>(() =>
     task.slots.length ? task.slots : [newSlot([])],
@@ -331,53 +347,51 @@ export function ScheduleSheet({ task, onClose }: { task: TodoDto; onClose: () =>
   );
 
   return (
-    <Sheet title={`Einplanen: ${task.title}`} open onClose={onClose} ownHeader>
-      <PageStack
-        page={open === null ? 'main' : `slot-${open}`}
-        depth={open === null ? 0 : 1}
-        onBack={back}
-      >
-        {open === null ? (
-          <>
-            <EntryHeader
-              title="Einplanen"
-              subtitle={task.title}
-              saveLabel={slots.length ? 'Übernehmen' : 'Planung entfernen'}
-              disabled={patch.isPending || unchanged || tooLong}
-              onSave={() => patch.mutate({ id: task.id, patch: { slots } }, { onSuccess: onClose })}
-              onClose={onClose}
-            />
-            {slots.length === 1 ? (
-              <>
-                {detail(0)}
-                <ListGroup>
-                  <ActionRow icon={PlusIcon} onClick={add}>
-                    Termin hinzufügen
-                  </ActionRow>
-                </ListGroup>
-              </>
-            ) : (
-              <SlotRows slots={slots} onOpen={setOpen} onAdd={add} />
-            )}
-            {slots.length === 0 && (
-              <p className="form-hint">Die Aufgabe bleibt ohne Termin in deinen Aufgaben.</p>
-            )}
-            <FormError error={patch.error} />
-          </>
-        ) : (
-          <>
-            <EntryHeader
-              back
-              title="Termin bearbeiten"
-              subtitle={task.title}
-              saveLabel="Übernehmen"
-              onSave={back}
-              onClose={back}
-            />
-            {detail(open)}
-          </>
-        )}
-      </PageStack>
-    </Sheet>
+    <PageStack
+      page={open === null ? 'main' : `slot-${open}`}
+      depth={open === null ? 0 : 1}
+      onBack={back}
+    >
+      {open === null ? (
+        <>
+          <EntryHeader
+            title="Einplanen"
+            subtitle={task.title}
+            saveLabel={slots.length ? 'Übernehmen' : 'Planung entfernen'}
+            disabled={patch.isPending || unchanged || tooLong}
+            onSave={() => patch.mutate({ id: task.id, patch: { slots } }, { onSuccess: onClose })}
+            onClose={onClose}
+          />
+          {slots.length === 1 ? (
+            <>
+              {detail(0)}
+              <ListGroup>
+                <ActionRow icon={PlusIcon} onClick={add}>
+                  Termin hinzufügen
+                </ActionRow>
+              </ListGroup>
+            </>
+          ) : (
+            <SlotRows slots={slots} onOpen={setOpen} onAdd={add} />
+          )}
+          {slots.length === 0 && (
+            <p className="form-hint">Die Aufgabe bleibt ohne Termin in deinen Aufgaben.</p>
+          )}
+          <FormError error={patch.error} />
+        </>
+      ) : (
+        <>
+          <EntryHeader
+            back
+            title="Termin bearbeiten"
+            subtitle={task.title}
+            saveLabel="Übernehmen"
+            onSave={back}
+            onClose={back}
+          />
+          {detail(open)}
+        </>
+      )}
+    </PageStack>
   );
 }

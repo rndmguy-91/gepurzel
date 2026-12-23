@@ -7,6 +7,7 @@ import { ConfigModule } from './config/config.module';
 import { GoogleModule } from './google/google.module';
 import { HealthModule } from './health/health.module';
 import { HouseholdModule } from './household/household.module';
+import { MealsModule } from './meals/meals.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ShoppingModule } from './shopping/shopping.module';
 import { ProjectsModule } from './projects/projects.module';
@@ -32,6 +33,7 @@ import { ImportModule } from './import/import.module';
     ImportModule,
     ProjectsModule,
     ShoppingModule,
+    MealsModule,
     AiModule,
   ],
 })

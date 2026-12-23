@@ -187,17 +187,29 @@
   color: var(--color-primary-text);
 }
 
-.chip.with-badge {
-  padding-left: var(--space-half);
+/* Artikel-Icon in einem Chip */
+.chip-icon {
+  display: grid;
+  place-items: center;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+.chip-icon svg {
+  width: 100%;
+  height: 100%;
 }
 
 /* Eingabe in Form eines Chips, z. B. eine eigene Menge */
 .chip-input {
+  flex-shrink: 0;
   width: 6.5rem;
+  min-width: 0;
   height: var(--size-control);
   padding: 0 var(--space-3);
   border-radius: var(--radius-full);
   background: var(--color-surface-secondary);
+  font-size: var(--font-size-md); /* kleiner zoomt iOS beim Antippen hinein */
 }
 
 /* ---------- Umschalter: zwei bis drei gleichwertige Optionen ---------- */
@@ -227,6 +239,41 @@
 .segmented .icon-md {
   width: var(--size-icon-sm);
   height: var(--size-icon-sm);
+}
+
+/* Mit Text und über die ganze Breite, z. B. „Zutaten | Zubereitung“ */
+.segmented.wide {
+  display: flex;
+  height: var(--size-touch);
+}
+
+.segmented.wide button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: auto;
+  font-weight: var(--font-weight-medium);
+}
+
+.segmented.wide button[aria-pressed='false'] {
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Plus/Minus (components/Stepper) ---------- */
+.stepper {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stepper output {
+  min-width: var(--space-5);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 /* ---------- Badge, Farbpunkt ---------- */
@@ -273,6 +320,22 @@
 .article-badge svg {
   width: var(--size-icon-sm);
   height: var(--size-icon-sm);
+}
+
+/* Food-Icons sind feiner gezeichnet und haben etwas Rand, deshalb größer als Phosphor */
+.article-badge .food-icon {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+/* SVG aus dem Food Icon Pack als Maske: nimmt die Textfarbe an */
+.food-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: currentColor;
+  -webkit-mask: var(--food-icon) center / contain no-repeat;
+  mask: var(--food-icon) center / contain no-repeat;
 }
 
 /* ---------- Abhaken (components/Checkbox) ---------- */
@@ -464,6 +527,52 @@ html.keyboard-open .composer {
   font-size: var(--font-size-sm);
 }
 
+/* Mengenleiste im Einkauf (shopping/QuantityPanel) */
+.quantity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.quantity-head > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* „Andere“ bleibt rechts stehen, die Mengen scrollen darunter durch und blenden weich aus */
+.quantity-own {
+  position: sticky;
+  right: 0;
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--control-gap);
+  background: var(--color-surface);
+}
+
+.quantity-own::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+  width: var(--space-4);
+  background: linear-gradient(to right, transparent, var(--color-surface));
+  pointer-events: none;
+}
+
+.quantity-own .chip-input {
+  width: 5.5rem;
+  outline-offset: calc(-1 * var(--focus-ring-width)); /* die Zeile schneidet außen ab */
+}
+
+.quantity-own .chip span {
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---------- Avatare ---------- */
 .avatar {
   --avatar-size: var(--size-avatar-md);
@@ -550,6 +659,17 @@ html.keyboard-open .composer {
   background: var(--color-surface-secondary);
   font-size: var(--font-size-xl);
   line-height: 1;
+}
+
+/* Icon-Auswahl im Einkauf. Icons außerhalb des Bildschirms lädt der Browser erst beim Scrollen */
+.icon-choice {
+  padding: var(--space-2);
+  content-visibility: auto;
+}
+
+.icon-choice svg {
+  width: 100%;
+  height: 100%;
 }
 
 .accent-choice {

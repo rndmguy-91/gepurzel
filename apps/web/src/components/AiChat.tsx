@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowUpIcon,
+  CalendarDotsIcon,
   MicrophoneIcon,
   PlusIcon,
   StopIcon,
@@ -10,11 +11,13 @@ import {
 import {
   AI_HISTORY_CHARS,
   AI_HISTORY_MAX,
+  weekStart,
   type AiAction,
   type AiChatReply,
   type AiReference,
   type AiResolvedReference,
   type CalendarEventDto,
+  type MealDraft,
   type ReminderDto,
   type TodoDto,
 } from '@gepurzel/shared';
@@ -23,6 +26,7 @@ import { useNavigate } from 'react-router';
 import { ApiError } from '../api';
 import { useAiChat } from '../data/hooks';
 import { parseRichText, type Block } from '../lib/richText';
+import { openDraft } from '../meals/draftStore';
 import { ReminderSheet } from '../planning/ReminderSheet';
 import { TodoSheet } from '../todos/TodoSheet';
 import { AiMascot } from './AiMascot';
@@ -30,8 +34,10 @@ import { Notice } from './Notice';
 import { AiReferences } from './AiReferences';
 import { BlaaText } from './BlaaText';
 import { ChatShark } from './ChatShark';
+import { ListGroup, ListRow } from './List';
 import { RichText } from './RichText';
 import { Sheet } from './Sheet';
+import { uuid } from '../lib/uuid';
 
 type Attachment = { id: string; url: string; name: string };
 
@@ -70,12 +76,14 @@ type ChatMessage = {
   failed: AiAction[];
   references: AiReference[];
   resolved: AiResolvedReference[];
+  /** Vorschlag für den Wochenplan, verbindlich erst nach der Übernahme */
+  mealDraft: MealDraft | null;
   receivedAt: number;
   error: boolean;
 };
 
 const message = (role: ChatMessage['role'], content: string): ChatMessage => ({
-  id: crypto.randomUUID(),
+  id: uuid(),
   role,
   content,
   blocks: null,
@@ -83,6 +91,7 @@ const message = (role: ChatMessage['role'], content: string): ChatMessage => ({
   failed: [],
   references: [],
   resolved: [],
+  mealDraft: null,
   receivedAt: 0,
   error: false,
 });
@@ -155,7 +164,7 @@ function AiComposer({
     const added = Array.from(files)
       .filter((file) => file.type.startsWith('image/'))
       .map((file) => ({
-        id: crypto.randomUUID(),
+        id: uuid(),
         url: URL.createObjectURL(file),
         name: file.name,
       }));
@@ -276,10 +285,12 @@ const AssistantMessage = memo(function AssistantMessage({
   message: m,
   onSpoken,
   onOpen,
+  onOpenDraft,
 }: {
   message: ChatMessage;
   onSpoken: (id: string) => void;
   onOpen: (resolved: AiResolvedReference) => void;
+  onOpenDraft: (draft: MealDraft) => void;
 }) {
   /** Gerade erst beantwortet (nicht beim erneuten Öffnen): Verweise weich dazu */
   const [live] = useState(m.speaking);
@@ -310,6 +321,18 @@ const AssistantMessage = memo(function AssistantMessage({
             ))}
           </div>
         )}
+        {!m.speaking && m.mealDraft && (
+          <div className={extras}>
+            <ListGroup className="nested">
+              <ListRow
+                icon={CalendarDotsIcon}
+                label={m.mealDraft.days.length === 1 ? 'Vorschlag ansehen' : 'Entwurf ansehen'}
+                detail="Prüfen, ändern und übernehmen"
+                onClick={() => m.mealDraft && onOpenDraft(m.mealDraft)}
+              />
+            </ListGroup>
+          </div>
+        )}
         {!m.speaking && m.references.length > 0 && (
           <div className={extras}>
             <AiReferences
@@ -334,6 +357,10 @@ const FAILED: Record<string, string> = {
   update_event: 'Termin ändern',
   create_reminder: 'Erinnerung anlegen',
   add_shopping_items: 'Artikel hinzufügen',
+  create_recipe: 'Rezept erstellen',
+  create_meal_plan_draft: 'Wochenplan entwerfen',
+  suggest_meal: 'Gericht vorschlagen',
+  add_recipe_to_shopping_list: 'Zutaten auf die Einkaufsliste setzen',
 };
 
 /** Aus einer Antwort geöffnetes Objekt, über dem Chat */
@@ -415,6 +442,16 @@ export function AiChat({
   );
   const onSpoken = useCallback((id: string) => update(id, { speaking: false }), [update]);
 
+  /** Andere Seite öffnen; der Chat bleibt im Hintergrund erhalten */
+  const leaveTo = useCallback(
+    (path: string) => {
+      scrollTop.current = listRef.current?.scrollTop ?? null;
+      onClose();
+      void navigate(path);
+    },
+    [navigate, onClose],
+  );
+
   const onOpen = useCallback(
     (r: AiResolvedReference) => {
       if (r.type === 'task' || r.type === 'event' || r.type === 'reminder') {
@@ -428,12 +465,23 @@ export function AiChat({
         }
         return;
       }
-      if (!r.list) return;
-      scrollTop.current = listRef.current?.scrollTop ?? null;
-      onClose();
-      void navigate(`/haushalt/einkauf/${r.list.id}`);
+      if (r.type === 'recipe' ? !r.recipe : !r.list) return;
+      leaveTo(
+        r.type === 'recipe'
+          ? `/haushalt/rezepte/${r.recipe?.id}`
+          : `/haushalt/einkauf/${r.list?.id}`,
+      );
     },
-    [navigate, onClose],
+    [leaveTo],
+  );
+  const onOpenDraft = useCallback(
+    (draft: MealDraft) => {
+      const { id: source, ...rest } = draft;
+      if (openDraft({ ...rest, source })) {
+        leaveTo(`/haushalt/wochenplan?woche=${weekStart(draft.from)}`);
+      }
+    },
+    [leaveTo],
   );
 
   function closeOpened() {
@@ -478,6 +526,7 @@ export function AiChat({
             failed: reply.actions.filter((a) => !a.ok),
             references: reply.references,
             resolved: reply.resolved,
+            mealDraft: reply.mealDraft ?? null,
             receivedAt: Date.now(),
           });
         },
@@ -504,7 +553,7 @@ export function AiChat({
                 <AiMascot />
                 <p>
                   Frag etwas oder sag, was du anlegen möchtest: Aufgaben, Termine, Einkäufe,
-                  Erinnerungen.
+                  Erinnerungen, Rezepte und den Wochenplan.
                 </p>
               </div>
             )}
@@ -514,7 +563,13 @@ export function AiChat({
                   <p>{m.content}</p>
                 </div>
               ) : (
-                <AssistantMessage key={m.id} message={m} onSpoken={onSpoken} onOpen={onOpen} />
+                <AssistantMessage
+                  key={m.id}
+                  message={m}
+                  onSpoken={onSpoken}
+                  onOpen={onOpen}
+                  onOpenDraft={onOpenDraft}
+                />
               ),
             )}
           </div>

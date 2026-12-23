@@ -8,6 +8,8 @@
   margin: auto auto 0;
   padding: 0;
   overflow-x: hidden;
+  /* Federt für sich, bewegt nie die Seite dahinter */
+  overscroll-behavior: contain;
   border: 0;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--color-background);
@@ -17,6 +19,56 @@
 
 .sheet::backdrop {
   background: var(--color-overlay);
+}
+
+/* Gleitet von unten herein und wieder hinaus. `sheet-out` hat keinen Anfang: nach dem Wegwischen
+   geht es dort weiter, wo der Daumen losgelassen hat. */
+.sheet[open] {
+  animation: sheet-in var(--duration-sheet) var(--easing-sheet);
+}
+
+.sheet[open]::backdrop {
+  animation: sheet-backdrop-in var(--duration-sheet) ease-out;
+}
+
+.sheet[open][data-closing] {
+  pointer-events: none;
+  animation: sheet-out var(--duration-sheet-out) var(--easing-standard) forwards;
+}
+
+.sheet[open][data-closing]::backdrop {
+  animation: sheet-backdrop-out var(--duration-sheet-out) ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet[open],
+  .sheet[open]::backdrop {
+    animation: none !important;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-backdrop-out {
+  to {
+    opacity: 0;
+  }
 }
 
 /* Offene Tastatur: der Sheet füllt genau den sichtbaren Bereich */
@@ -33,6 +85,15 @@ html.keyboard-open .sheet {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--group-gap);
   padding: 0 var(--page-padding-inline) calc(var(--space-6) + env(safe-area-inset-bottom));
+}
+
+/* iOS federt nur, was scrollen kann: ein Pixel mehr, dann federn auch kurze Inhalte */
+@supports (-webkit-touch-callout: none) {
+  .sheet:not(.chat-sheet) > .sheet-body,
+  .chat-sheet .chat-content {
+    min-height: calc(100% + 1px);
+    align-content: start;
+  }
 }
 
 /* Griff oben: zeigt, dass sich der Sheet nach unten wegwischen lässt (useSheetDrag) */
@@ -60,6 +121,11 @@ html.keyboard-open .sheet {
   margin-inline: calc(-1 * var(--page-padding-inline));
   padding: var(--space-5) var(--page-padding-inline) var(--space-2);
   background: var(--color-background);
+}
+
+/* Menü direkt neben dem ✕ */
+.sheet-header > .menu {
+  margin-left: auto;
 }
 
 .sheet-header.with-save {

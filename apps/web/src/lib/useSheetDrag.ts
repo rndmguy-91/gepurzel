@@ -4,13 +4,13 @@ import { useEffect, useRef, type RefObject } from 'react';
 const CLOSE_DISTANCE = 120;
 /** … oder so schnell (px/ms) nach unten gewischt */
 const CLOSE_VELOCITY = 0.6;
-const CLOSE_MS = 200;
+const SPRING_MS = 200;
 
 /** Liegt zwischen Ziel und Sheet ein Bereich, der noch nach oben scrollen kann? */
 function scrolledInside(target: EventTarget | null, sheet: HTMLElement): boolean {
   let el = target instanceof Element ? target : null;
   while (el && el !== sheet.parentElement) {
-    if (el instanceof HTMLElement && el.scrollTop > 0) {
+    if (el instanceof HTMLElement && el.scrollTop > 1) {
       const style = getComputedStyle(el);
       if (/(auto|scroll)/.test(style.overflowY) || el === sheet) return true;
     }
@@ -47,13 +47,15 @@ export function useSheetDrag(
     let dragging = false;
 
     const reset = (animate: boolean) => {
-      sheet.style.transition = animate ? `transform ${CLOSE_MS}ms ease-out` : '';
+      sheet.style.transition = animate ? `transform ${SPRING_MS}ms ease-out` : '';
       sheet.style.transform = '';
     };
 
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
       const target = e.target as Element | null;
+      // Ein darüber geöffneter Sheet hat seine eigene Geste
+      if (target?.closest('dialog') !== sheet) return;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (scrolledInside(target, sheet)) return;
       tracking = true;
@@ -76,6 +78,8 @@ export function useSheetDrag(
           if (Math.abs(moveY) > 8 || Math.abs(moveX) > 8) tracking = false;
           return;
         }
+        // Von Anfang an abfangen: sonst federt iOS zusätzlich den Inhalt
+        if (e.cancelable) e.preventDefault();
         if (moveY < 8) return;
         dragging = true;
       }
@@ -91,12 +95,12 @@ export function useSheetDrag(
       dragging = false;
       const velocity = dy / Math.max(1, performance.now() - startTime);
       if (dy > CLOSE_DISTANCE || velocity > CLOSE_VELOCITY) {
-        sheet.style.transition = `transform ${CLOSE_MS}ms ease-in`;
-        sheet.style.transform = 'translateY(100%)';
-        window.setTimeout(() => {
-          close.current();
-          reset(false);
-        }, CLOSE_MS);
+        // Der Sheet gleitet von hier aus weiter hinaus (components/Sheet)
+        close.current();
+        // Schließen abgelehnt: zurückfedern
+        requestAnimationFrame(() => {
+          if (sheet.isConnected && !sheet.hasAttribute('data-closing')) reset(true);
+        });
       } else {
         reset(true);
       }
@@ -111,7 +115,6 @@ export function useSheetDrag(
       sheet.removeEventListener('touchmove', onMove);
       sheet.removeEventListener('touchend', onEnd);
       sheet.removeEventListener('touchcancel', onEnd);
-      reset(false);
     };
   }, [ref, open]);
 }

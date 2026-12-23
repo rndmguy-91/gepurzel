@@ -19,39 +19,44 @@ enum Role {
 }
 
 model User {
-  id           String            @id @default(uuid()) @db.Uuid
-  email        String            @unique
-  displayName  String
+  id            String            @id @default(uuid()) @db.Uuid
+  email         String            @unique
+  displayName   String
   /// Selbst gewähltes Emoji für den Avatar (leer = Initialen)
-  emoji        String?
+  emoji         String?
   /// Selbst gewählte Primärfarbe als #rrggbb (leer = Standardfarbe); die App leitet daraus ihr Farbschema ab
-  accentColor  String?
-  passwordHash String
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  memberships  Membership[]
-  sessions     Session[]
-  google       GoogleConnection?
+  accentColor   String?
+  passwordHash  String
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  memberships   Membership[]
+  sessions      Session[]
+  google        GoogleConnection?
+  recipeRatings RecipeRating[]
 
   @@map("users")
 }
 
 model Household {
-  id          String            @id @default(uuid()) @db.Uuid
-  name        String
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  memberships Membership[]
-  events      CalendarEvent[]
-  todos       Todo[]
-  shopping    ShoppingItem[]
-  articles    ShoppingArticle[]
-  stores      ShoppingStore[]
-  lists       ShoppingList[]
-  projects    Project[]
-  sessions    Session[]
-  reminders   Reminder[]
-  imports     ImportSource[]
+  id           String            @id @default(uuid()) @db.Uuid
+  name         String
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  memberships  Membership[]
+  events       CalendarEvent[]
+  todos        Todo[]
+  shopping     ShoppingItem[]
+  articles     ShoppingArticle[]
+  stores       ShoppingStore[]
+  lists        ShoppingList[]
+  projects     Project[]
+  sessions     Session[]
+  reminders    Reminder[]
+  imports      ImportSource[]
+  recipes      Recipe[]
+  mealPlans    MealPlan[]
+  mealEntries  MealEntry[]
+  mealSettings MealSettings?
 
   @@map("households")
 }
@@ -208,22 +213,30 @@ model TodoSlot {
 }
 
 model ShoppingItem {
-  id          String       @id @default(uuid()) @db.Uuid
-  householdId String       @db.Uuid
+  id           String       @id @default(uuid()) @db.Uuid
+  householdId  String       @db.Uuid
   /// Einkaufsliste, zu der der Artikel gehört
-  listId      String       @db.Uuid
-  name        String
+  listId       String       @db.Uuid
+  name         String
   /// Freitext wie "2", "500 g", "1 Packung"
-  quantity    String?
+  quantity     String?
   /// Kategorie aus dem Katalog in @gepurzel/shared (z. B. produce, meat, dairy)
-  category    String
+  category     String
   /// Gesetzt = gekauft
-  doneAt      DateTime?
-  createdById String?      @db.Uuid
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  household   Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  list        ShoppingList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  doneAt       DateTime?
+  /// Menge, die unabhängig vom Wochenplan gewünscht ist (nur bei Artikeln mit `needs`)
+  ownQuantity  String?
+  /// Zuletzt vom Wochenplan geschriebene Menge. Weicht `quantity` davon ab, wurde sie von Hand
+  /// geändert und der Wochenplan fasst den Artikel nicht mehr an.
+  planQuantity String?
+  /// Nur durch den Wochenplan entstanden; verschwindet mit dem letzten Bedarf wieder
+  fromPlan     Boolean      @default(false)
+  createdById  String?      @db.Uuid
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  household    Household    @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  list         ShoppingList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  needs        MealNeed[]
 
   @@index([householdId, doneAt])
   @@index([listId, doneAt])
@@ -232,14 +245,16 @@ model ShoppingItem {
 
 /// Einkaufsliste des Haushalts (z. B. Wocheneinkauf, Drogerie, Party).
 model ShoppingList {
-  id          String         @id @default(uuid()) @db.Uuid
-  householdId String         @db.Uuid
-  name        String
-  position    Int            @default(0)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  items       ShoppingItem[]
+  id           String         @id @default(uuid()) @db.Uuid
+  householdId  String         @db.Uuid
+  name         String
+  position     Int            @default(0)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  household    Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  items        ShoppingItem[]
+  mealEntries  MealEntry[]
+  mealSettings MealSettings[]
 
   @@index([householdId, position])
   @@map("shopping_lists")
@@ -254,6 +269,8 @@ model ShoppingArticle {
   /// Kleingeschrieben ohne Umlaute/Sonderzeichen, verhindert Dubletten wie "Gurke"/"gurke"
   key         String
   category    String
+  /// Selbst gewähltes Icon (`symbol/game`, `ingredients/carrot`); null = automatisch
+  icon        String?
   useCount    Int       @default(1)
   lastUsedAt  DateTime  @default(now())
   createdAt   DateTime  @default(now())
@@ -261,6 +278,32 @@ model ShoppingArticle {
 
   @@unique([householdId, key])
   @@map("shopping_articles")
+}
+
+/// Basiskatalog der Einkaufsartikel für alle Haushalte. Quelle sind die Dateien unter
+/// packages/shared/src/catalog; die API gleicht die Tabelle beim Start ab (CatalogService).
+/// Eigene Artikel und Kategorien eines Haushalts stehen in ShoppingArticle und gehen vor.
+model CatalogArticle {
+  /// Stabile, sprechende ID, z. B. carrot
+  id              String   @id
+  name            String
+  nameEn          String
+  synonyms        String[]
+  /// Kategorie-Schlüssel aus @gepurzel/shared
+  category        String
+  /// Food-Icon samt Paket, z. B. ingredients/carrot; null = kein passendes
+  icon            String?
+  /// Weitere Icons desselben Artikels aus anderen Paketen
+  iconVariants    String[]
+  /// Mengenprofil, bevorzugte Einheit und Mengenvorschläge (siehe shopping-quantities.ts)
+  quantityProfile String
+  unit            String
+  amounts         Float[]
+  /// Häufig gekauft: steht bei Vorschlägen vorn
+  popular         Boolean  @default(false)
+  updatedAt       DateTime @default(now()) @updatedAt
+
+  @@map("catalog_articles")
 }
 
 /// Supermarkt mit eigener Reihenfolge der Kategorien (so wie man durch den Markt läuft).
@@ -398,4 +441,129 @@ model ImportSource {
 
   @@index([householdId])
   @@map("import_sources")
+}
+
+/// Rezept der gemeinsamen Bibliothek. Zutaten und Zubereitung hängen über Verweise eng zusammen
+/// und werden immer als Ganzes gelesen und geschrieben: daher ein geprüftes JSON-Dokument
+/// (recipeContentSchema in @gepurzel/shared) statt vieler Tabellen.
+model Recipe {
+  id          String         @id @default(uuid()) @db.Uuid
+  householdId String         @db.Uuid
+  title       String
+  content     Json
+  /// Zählt bei jeder inhaltlichen Änderung hoch; zeigt, ob ein geplantes Gericht älter ist
+  revision    Int            @default(1)
+  createdById String?        @db.Uuid
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  image       RecipeImage?
+  entries     MealEntry[]
+  ratings     RecipeRating[]
+
+  @@index([householdId, title])
+  @@map("recipes")
+}
+
+/// Sterne (1–5) einer Person für ein gespeichertes Rezept
+model RecipeRating {
+  recipeId  String   @db.Uuid
+  userId    String   @db.Uuid
+  stars     Int
+  updatedAt DateTime @updatedAt
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([recipeId, userId])
+  @@index([userId])
+  @@map("recipe_ratings")
+}
+
+/// Bild eines Rezepts, verkleinert. Liegt bewusst in der Datenbank: damit ist es im täglichen
+/// Backup enthalten und braucht kein eigenes Volume. Ein neues Bild bekommt eine neue Kennung.
+model RecipeImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  recipeId  String   @unique @db.Uuid
+  mimeType  String
+  full      Bytes
+  thumb     Bytes
+  createdAt DateTime @default(now())
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@map("recipe_images")
+}
+
+/// Eine übernommene Planung. Die Kennung stammt aus dem Entwurf: dieselbe Übernahme wird nie
+/// zweimal ausgeführt.
+model MealPlan {
+  id          String      @id @db.Uuid
+  householdId String      @db.Uuid
+  /// Bei der Kontrolle abgewählte Zutaten bzw. trotzdem gewünschte Vorräte (Schlüssel)
+  skipped     String[]    @default([])
+  included    String[]    @default([])
+  createdById String?     @db.Uuid
+  createdAt   DateTime    @default(now())
+  household   Household   @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  entries     MealEntry[]
+
+  @@index([householdId])
+  @@map("meal_plans")
+}
+
+/// Gericht eines Tages. Neue Gerichte stehen nur hier; in die Bibliothek kommen sie erst, wenn
+/// jemand sie speichert (dann `recipeId`). `recipe` ist der Stand zum Zeitpunkt der Planung: spätere Änderungen am
+/// Rezept verändern geplante und vergangene Wochen nicht.
+model MealEntry {
+  id             String        @id @default(uuid()) @db.Uuid
+  householdId    String        @db.Uuid
+  planId         String?       @db.Uuid
+  date           DateTime      @db.Date
+  servings       Int
+  recipeId       String?       @db.Uuid
+  recipeRevision Int
+  recipe         Json
+  /// Einkaufsliste, auf der der Bedarf steht
+  shoppingListId String?       @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  household      Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  plan           MealPlan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  source         Recipe?       @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  shoppingList   ShoppingList? @relation(fields: [shoppingListId], references: [id], onDelete: SetNull)
+  needs          MealNeed[]
+
+  @@unique([householdId, date])
+  @@index([planId])
+  @@index([recipeId])
+  @@map("meal_entries")
+}
+
+/// Herkunft einer Einkaufsmenge: so viel dieses Artikels braucht dieses Gericht.
+model MealNeed {
+  id      String       @id @default(uuid()) @db.Uuid
+  entryId String       @db.Uuid
+  itemId  String       @db.Uuid
+  /// Schlüssel der Zutat (identifyIngredient)
+  key     String
+  /// In Grundeinheit (g, ml, Stück …); leer = ohne Menge
+  amount  Float?
+  unit    String?
+  entry   MealEntry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  item    ShoppingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([entryId])
+  @@index([itemId])
+  @@map("meal_needs")
+}
+
+/// Dauerhafte Vorgaben des Haushalts für die Wochenplanung (mealSettingsSchema).
+model MealSettings {
+  householdId    String        @id @db.Uuid
+  data           Json
+  shoppingListId String?       @db.Uuid
+  updatedAt      DateTime      @default(now()) @updatedAt
+  household      Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  shoppingList   ShoppingList? @relation(fields: [shoppingListId], references: [id], onDelete: SetNull)
+
+  @@map("meal_settings")
 }

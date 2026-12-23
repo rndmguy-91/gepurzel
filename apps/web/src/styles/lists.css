@@ -15,14 +15,16 @@
 
 .list-row {
   /* Beginn der Trennlinie = Beginn des Textes; hängt davon ab, was vorne steht */
-  --row-divider-inset: var(--list-item-padding-inline);
+  --row-padding-start: var(--list-item-padding-inline);
+  --row-divider-inset: var(--row-padding-start);
   position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-1) var(--icon-text-gap);
   width: 100%;
   min-height: var(--size-row);
-  padding: var(--list-item-padding-block) var(--list-item-padding-inline);
+  padding: var(--list-item-padding-block) var(--list-item-padding-inline)
+    var(--list-item-padding-block) var(--row-padding-start);
   color: inherit;
   line-height: var(--line-height-snug);
   text-align: left;
@@ -32,9 +34,7 @@
 .list-group:not(.even) > .list-row,
 .list-group:not(.even) > :is(li, .collapse) .list-row {
   &[data-leading] {
-    --row-divider-inset: calc(
-      var(--list-item-padding-inline) + var(--row-leading) + var(--icon-text-gap)
-    );
+    --row-divider-inset: calc(var(--row-padding-start) + var(--row-leading) + var(--icon-text-gap));
   }
 }
 
@@ -56,6 +56,10 @@
 
 [data-leading='tile'] {
   --row-leading: var(--size-tile);
+}
+
+[data-leading='meal'] {
+  --row-leading: var(--size-meal);
 }
 
 [data-leading='dot'] {
@@ -175,11 +179,12 @@
   z-index: var(--z-raised);
 }
 
-.list-row:has(> .list-row-main) > :is(.list-row-value, .list-row-overline, .list-row-icon) {
+.list-row:has(> .list-row-main)
+  > :is(.list-row-value, .list-row-overline, .list-row-icon, .recipe-thumb) {
   pointer-events: none;
 }
 
-.list-row:has(> .list-row-main) > :is(.check, .menu, .text-button, .row-handle) {
+.list-row:has(> .list-row-main) > :is(.check, .menu, .text-button, .row-handle, .stepper) {
   position: relative;
 }
 
@@ -356,9 +361,17 @@ input.text-row {
   padding-bottom: var(--space-4);
 }
 
+/* Allein: Text mittig, einzeilig genauso hoch wie eine Listenzeile */
 .note-input {
+  min-height: var(--size-row);
+  padding-block: calc((var(--size-row) - var(--font-size-md) * var(--line-height-normal)) / 2);
+  line-height: var(--line-height-normal);
+}
+
+/* Unter einem Titel gehört die Notiz dicht an ihn heran */
+.title-input + .note-input {
+  min-height: 0;
   padding-block: var(--space-1) var(--space-4);
-  color: var(--color-text-secondary);
 }
 
 /* ---------- Gruppe mit Überschrift und Erklärung (Sheets, Formulare) ---------- */

@@ -113,6 +113,7 @@ mit HTTPS betreiben und Port 8000 in der Firewall wieder schließen.
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL`, `TOKEN_ENCRYPTION_KEY` | optional, für Google Kalender, siehe [GOOGLE-KALENDER.md](GOOGLE-KALENDER.md) |
    | `OPENAI_API_KEY`                                                                          | optional, KI-Assistent (siehe [KI.md](KI.md)); ohne läuft die App ohne KI     |
    | `OPENAI_MODEL`                                                                            | optional, Standard `gpt-6-luna`                                               |
+   | `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_QUALITY`                                              | optional, Rezeptbilder der KI (siehe [KI.md](KI.md))                          |
 
 Das Passwort zusätzlich im Passwortmanager ablegen – ohne es sind Backups schwer nutzbar.
 
@@ -163,6 +164,8 @@ Tipp: Einen kostenlosen Uptime-Monitor (z. B. Uptime Kuma in Coolify) auf
 
 Der Service `backup` legt `pg_dump`-Dateien (Custom-Format) im Volume `db-backups` ab:
 bei jedem Containerstart und dann täglich um `BACKUP_HOUR` Uhr (UTC).
+Rezeptbilder liegen verkleinert in der Datenbank und sind damit enthalten; je Bild wächst jedes
+Backup um einige hundert Kilobyte.
 
 **Wichtig:** Diese Backups liegen auf demselben Server. Für echte Sicherheit zusätzlich eine
 Kopie außerhalb, idealerweise bei einem anderen Anbieter (z. B. eine Storage Box, ~3–4 €/Monat) per `rsync`/`rclone`-Cronjob

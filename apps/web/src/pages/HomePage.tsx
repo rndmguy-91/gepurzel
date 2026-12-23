@@ -11,6 +11,7 @@ import {
 import { ReminderSheet } from '../planning/ReminderSheet';
 import { ListGroup, ListRow } from '../components/List';
 import { PageHeader } from '../components/PageHeader';
+import { TonightSection } from '../meals/TonightSection';
 import { Section, SectionAction } from '../components/Section';
 import { useEvents, useMembers, useReminders, useTodos } from '../data/hooks';
 import { ReminderStrip } from '../home/ReminderStrip';
@@ -95,6 +96,8 @@ export function HomePage({ me }: { me: Me }) {
       />
 
       <ReminderStrip reminders={active} now={now} onOpen={openReminder} />
+
+      <TonightSection now={now} />
 
       <Section
         title="Tagesablauf"

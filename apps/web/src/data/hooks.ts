@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createCatalogIndex, type CatalogArticleDto } from '@gepurzel/shared';
 import type {
   AiChatInput,
   AiChatReply,
@@ -33,6 +34,24 @@ import type {
   TodoUpdate,
 } from '@gepurzel/shared';
 import { normalizeSlots } from '@gepurzel/shared';
+import type {
+  DraftMeal,
+  MealEntryDto,
+  MealPlanAdoptInput,
+  MealPlanAdoptResult,
+  MealPlanGenerateInput,
+  MealPlanGenerateResult,
+  MealReplaceInput,
+  MealSettings,
+  RecipeContent,
+  RecipeContentInput,
+  RecipeDto,
+  RecipeGenerateInput,
+  RecipeRatingInput,
+  RecipeShoppingInput,
+  RecipeSummaryDto,
+  ShoppingAddResult,
+} from '@gepurzel/shared';
 import { api } from '../api';
 
 /* ---------- Haushalt ---------- */
@@ -396,6 +415,7 @@ export function useUpdateShoppingItem() {
                 ...item,
                 ...(input.quantity !== undefined ? { quantity: input.quantity ?? null } : {}),
                 ...(input.category ? { category: input.category } : {}),
+                ...(input.icon ? { icon: input.icon } : {}),
                 ...(input.done !== undefined
                   ? { done: input.done, doneAt: input.done ? new Date().toISOString() : null }
                   : {}),
@@ -424,6 +444,18 @@ export const useShoppingArticles = () =>
     staleTime: 60_000,
   });
 
+const EMPTY_CATALOG = createCatalogIndex([]);
+
+/** Basiskatalog, aufbereitet für Suche, Icons und Mengen. Ändert sich nur mit einer neuen Version. */
+export const useCatalog = () =>
+  useQuery({
+    queryKey: ['catalog'],
+    queryFn: () => api<CatalogArticleDto[]>('/shopping/catalog'),
+    select: createCatalogIndex,
+    staleTime: 24 * 60 * 60_000,
+    gcTime: Infinity,
+  }).data ?? EMPTY_CATALOG;
+
 export const useStores = () =>
   useQuery({
     queryKey: ['stores'],
@@ -447,6 +479,189 @@ export function useDeleteStore() {
   return useMutation({
     mutationFn: (id: string) => api<void>(`/shopping/stores/${id}`, { method: 'DELETE' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stores'] }),
+  });
+}
+
+/* ---------- Rezepte ---------- */
+
+// Schlüssel: ['recipes','list'], ['recipes','detail',id]; ['meals','range',von,bis],
+// ['meals','settings']. Der Wochenplan zeigt Bilder der Rezepte, hängt also von beiden ab.
+
+export const useRecipes = () =>
+  useQuery({
+    queryKey: ['recipes', 'list'],
+    queryFn: () => api<RecipeSummaryDto[]>('/recipes'),
+  });
+
+export function useRecipe(id: string | undefined) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ['recipes', 'detail', id],
+    queryFn: async () => {
+      const recipe = await api<RecipeDto>(`/recipes/${id}`);
+      const before = queryClient.getQueryData<RecipeDto>(['recipes', 'detail', id]);
+      if (before && before.imageId !== recipe.imageId) {
+        void queryClient.invalidateQueries({ queryKey: ['recipes', 'list'] });
+        void queryClient.invalidateQueries({ queryKey: ['meals', 'range'] });
+      }
+      return recipe;
+    },
+    enabled: Boolean(id),
+    // Ein Bild entsteht im Hintergrund: nachsehen, bis es da ist
+    refetchInterval: (query) => (query.state.data?.imageJob?.status === 'pending' ? 3000 : false),
+  });
+}
+
+function useInvalidateMeals() {
+  const queryClient = useQueryClient();
+  return (...keys: string[]) =>
+    Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+}
+
+export function useSaveRecipe() {
+  const invalidate = useInvalidateMeals();
+  return useMutation({
+    mutationFn: ({ id, content }: { id?: string; content: RecipeContentInput }) =>
+      id
+        ? api<RecipeDto>(`/recipes/${id}`, { method: 'PUT', body: content })
+        : api<RecipeDto>('/recipes', { method: 'POST', body: content }),
+    onSuccess: () => invalidate('recipes', 'meals'),
+  });
+}
+
+export function useRecipeAction() {
+  const invalidate = useInvalidateMeals();
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: 'duplicate' | 'delete' }) =>
+      action === 'duplicate'
+        ? api<RecipeDto>(`/recipes/${id}/duplicate`, { method: 'POST' })
+        : api<undefined>(`/recipes/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidate('recipes', 'meals'),
+  });
+}
+
+/** Eigene Sterne setzen oder zurücknehmen; sofort sichtbar */
+export function useRateRecipe(userId: string) {
+  const queryClient = useQueryClient();
+  const invalidate = useInvalidateMeals();
+  return useMutation({
+    mutationFn: ({ id, stars }: { id: string } & RecipeRatingInput) =>
+      api<RecipeDto>(`/recipes/${id}/rating`, { method: 'PUT', body: { stars } }),
+    onMutate: ({ id, stars }) =>
+      queryClient.setQueryData<RecipeDto>(
+        ['recipes', 'detail', id],
+        (r) =>
+          r && {
+            ...r,
+            ratings: [
+              ...r.ratings.filter((x) => x.userId !== userId),
+              ...(stars === null ? [] : [{ userId, stars }]),
+            ],
+          },
+      ),
+    onSettled: () => invalidate('recipes'),
+  });
+}
+
+/** Geplantes Gericht dauerhaft in die Bibliothek aufnehmen */
+export function useSaveMealRecipe() {
+  const invalidate = useInvalidateMeals();
+  return useMutation({
+    mutationFn: (entryId: string) =>
+      api<RecipeDto>(`/meal-plans/entries/${entryId}/recipe`, { method: 'POST' }),
+    onSuccess: () => invalidate('recipes', 'meals'),
+  });
+}
+
+/** Foto hochladen (Base64), Bild erzeugen lassen oder entfernen */
+export function useRecipeImage() {
+  const invalidate = useInvalidateMeals();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...change
+    }: { id: string } & (
+      { action: 'upload'; file: () => Promise<string> } | { action: 'generate' | 'remove' }
+    )): Promise<void> => {
+      if (change.action === 'upload') {
+        await api(`/recipes/${id}/image`, { method: 'PUT', body: { data: await change.file() } });
+      } else if (change.action === 'generate') {
+        await api(`/recipes/${id}/image/generate`, { method: 'POST' });
+      } else {
+        await api(`/recipes/${id}/image`, { method: 'DELETE' });
+      }
+    },
+    onSuccess: () => invalidate('recipes', 'meals'),
+  });
+}
+
+/** Rezeptvorschlag der KI; speichert nichts */
+export const useGenerateRecipe = () =>
+  useMutation({
+    mutationFn: (input: RecipeGenerateInput) =>
+      api<RecipeContent>('/recipes/generate', { method: 'POST', body: input }),
+  });
+
+export function useShopRecipe() {
+  const invalidate = useInvalidateMeals();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: RecipeShoppingInput }) =>
+      api<ShoppingAddResult>(`/recipes/${id}/shopping`, { method: 'POST', body: input }),
+    onSuccess: () => invalidate('shopping'),
+  });
+}
+
+/* ---------- Wochenplan ---------- */
+
+/** Geplante Gerichte, Tage einschließlich (YYYY-MM-DD) */
+export const useMeals = (from: string, to: string) =>
+  useQuery({
+    queryKey: ['meals', 'range', from, to],
+    queryFn: () =>
+      api<MealEntryDto[]>(`/meal-plans?${new URLSearchParams({ from, to }).toString()}`),
+    refetchInterval: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+
+export const useMealSettings = () =>
+  useQuery({
+    queryKey: ['meals', 'settings'],
+    queryFn: () => api<MealSettings>('/meal-plans/settings'),
+  });
+
+export function useSaveMealSettings() {
+  const invalidate = useInvalidateMeals();
+  return useMutation({
+    mutationFn: (input: MealSettings) =>
+      api<MealSettings>('/meal-plans/settings', { method: 'PUT', body: input }),
+    onSuccess: () => invalidate('meals'),
+  });
+}
+
+/** Entwurf erzeugen; speichert nichts auf dem Server */
+export const useGeneratePlan = (
+  onDone: (result: MealPlanGenerateResult, input: MealPlanGenerateInput) => void,
+) =>
+  useMutation({
+    mutationFn: (input: MealPlanGenerateInput) =>
+      api<MealPlanGenerateResult>('/meal-plans/generate', { method: 'POST', body: input }),
+    // hier statt beim Aufruf: kommt auch an, wenn die Seite inzwischen verlassen wurde
+    onSuccess: onDone,
+  });
+
+/** Ein Gericht ersetzen oder anpassen; speichert nichts */
+export const useReplaceMeal = () =>
+  useMutation({
+    mutationFn: (input: MealReplaceInput) =>
+      api<DraftMeal>('/meal-plans/replace', { method: 'POST', body: input }),
+  });
+
+export function useAdoptPlan() {
+  const invalidate = useInvalidateMeals();
+  return useMutation({
+    mutationFn: (input: MealPlanAdoptInput) =>
+      api<MealPlanAdoptResult>('/meal-plans/adopt', { method: 'POST', body: input }),
+    onSuccess: () => invalidate('meals', 'recipes', 'shopping'),
   });
 }
 

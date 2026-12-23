@@ -8,7 +8,8 @@ import { ChipNav, type ChipNode } from './ChipNav';
  *   bleibt eine unsichtbare h1)
  * - links die Chip-Reihe: auf der obersten Ebene mit dem Icon des Bereichs vorne, darunter
  *   mit Zurück-Chip; sie scrollt seitlich und blendet rechts weich aus
- * - rechts ein fester Knopf, meist das Plus (`action`)
+ * - rechts feste Knöpfe (`action`), ganz außen das Plus; daneben höchstens einer für die
+ *   Ansicht (z. B. Vorgaben des Wochenplans)
  */
 export function PageToolbar({
   title,

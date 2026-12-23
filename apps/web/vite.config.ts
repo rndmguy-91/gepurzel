@@ -1,10 +1,13 @@
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
+import { foodIconBase, foodIcons } from './vite.food-icons';
 
 export default defineConfig({
+  define: { __FOOD_ICON_BASE__: JSON.stringify(foodIconBase) },
   plugins: [
     react(),
+    foodIcons(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'icons/bla.svg', 'ki-hai.svg', 'ki-hai-spricht.svg'],
@@ -36,8 +39,21 @@ export default defineConfig({
       },
       workbox: {
         // API-Antworten nie aus dem Cache liefern: Daten sollen immer aktuell sein
-        navigateFallbackDenylist: [/^\/api\//],
-        runtimeCaching: [{ urlPattern: /^\/api\//, handler: 'NetworkOnly' }],
+        navigateFallbackDenylist: [/^\/api\//, /^\/food-icons\//],
+        runtimeCaching: [
+          { urlPattern: /^\/api\//, handler: 'NetworkOnly' },
+          {
+            // Einmal gezeigte Lebensmittel-Icons bleiben auf dem Gerät
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && url.pathname.startsWith('/food-icons/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'food-icons',
+              expiration: { maxEntries: 800 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

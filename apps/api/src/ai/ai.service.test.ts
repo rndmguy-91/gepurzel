@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthContext } from '../auth/auth-context';
 import { AiService, AI_LIMITS } from './ai.service';
+import { AiUsage } from './providers/ai.usage';
 import { ReferencesService } from './references.service';
 import type { ToolRegistry } from './tools/tool.registry';
 
@@ -83,7 +84,9 @@ function service(rounds: unknown[][], available = true) {
       none as never,
       none as never,
       none as never,
+      none as never,
     ),
+    new AiUsage(),
     { APP_TIMEZONE: 'Europe/Berlin' } as never,
   );
   return { ai, executed, requests: fake.requests };

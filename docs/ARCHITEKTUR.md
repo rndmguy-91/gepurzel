@@ -55,6 +55,9 @@ NestJS weiter. Dadurch sind keine CORS-Freigaben nötig und das Session-Cookie b
 | Projekte                   | Tabelle `projects`; Aufgaben verweisen optional mit `todos.projectId` darauf (Löschen setzt sie auf leer). Fortschritt wird bei jeder Abfrage gezählt                                | Aufgaben bleiben normale Aufgaben; kein zweiter Zähler, der auseinanderlaufen kann |
 | Ein Erstellen-Dialog       | Der Dialog legt Aufgaben an; ob sie im Kalender stehen, folgt allein aus ihrer Planung                                                                                               | Keine Vorab-Entscheidung für Nutzer, eine Quelle je Eintrag                        |
 | Mehrere Termine je Aufgabe | Termine einer Aufgabe in eigener Tabelle `todo_slots` (Tag, optional Uhrzeit und Dauer); `slots` ersetzt beim Ändern alle Termine                                                    | Eine Aufgabe, ein Erledigt, beliebig viele Kalendereinträge ohne Kopien            |
+| Rezepte                    | `recipes.content` als geprüftes JSON (`recipeContentSchema`), Suchfelder als Spalten                                                                                                 | Zutaten und Schritte werden immer zusammen gelesen und geschrieben                 |
+| Wochenplan                 | Tabelle `meal_entries`: ein Gericht je Haushalt und Tag, mit Kopie des Rezepts                                                                                                       | Spätere Änderungen am Rezept verändern keine geplanten oder vergangenen Wochen     |
+| Rezeptbilder               | Verkleinert in PostgreSQL, Auslieferung nur an den eigenen Haushalt                                                                                                                  | Kein weiterer Speicherdienst, automatisch im Backup                                |
 
 ### Noch offen (bewusst später)
 
@@ -69,6 +72,49 @@ NestJS weiter. Dadurch sind keine CORS-Freigaben nötig und das Session-Cookie b
   ist schon da: `GET /api/todos/scheduled` und `AgendaEntry.occupies`.
 - **Echtzeit-Sync** (z. B. Einkaufsliste): zunächst Polling über TanStack Query, später SSE.
 - **MCP-Server:** als eigenes NestJS-Modul mit OAuth (nötig für externe Clients wie ChatGPT/Claude).
+
+## Artikelkatalog
+
+Der Basiskatalog für den Einkauf gilt für alle Haushalte: Name, englischer Name, Synonyme,
+Kategorie, Icon samt Varianten, Mengenprofil, Einheit und Mengenvorschläge.
+
+- **Quelle** sind die Dateien `packages/shared/src/catalog/data-*.ts` (Format: `block.ts`).
+- **Tabelle** `catalog_articles`: `CatalogService` gleicht sie bei jedem Start der API mit der
+  Quelle ab. Geschrieben wird nur, was sich geändert hat; mehrere Starts erzeugen keine Dubletten.
+  Die Tabelle deshalb nicht von Hand ändern.
+- **Haushalt geht vor:** Eigene Artikel, Kategorien und Häufigkeiten stehen in
+  `shopping_articles`. Der Abgleich rührt sie und die Einkaufslisten nicht an.
+- **Suche, Icon und Menge** berechnet `packages/shared/src/shopping-catalog.ts` für App, API und
+  KI gleich. Die App lädt den Katalog einmal über `GET /api/shopping/catalog`.
+
+**Artikel ergänzen:** eine Zeile in der passenden `data-*.ts`, dann `npm test -w packages/shared`.
+Der Test prüft, dass jedes Icon des Pakets genau einem Artikel gehört, alle Icons existieren und
+kein Begriff doppelt vorkommt. IDs nie ändern oder wiederverwenden.
+
+## Rezepte und Wochenplan
+
+- **Zutaten im Text:** Ein Schritt besteht aus Abschnitten: Text oder Verweis auf eine Zutat,
+  optional mit Anteil (`share`) oder als reine Nennung (`mention`). Menge und Einheit entstehen erst
+  beim Anzeigen (`segmentText` in `recipes.ts`). Zutatenliste, Text und Einkauf rechnen gleich;
+  Zeiten und Temperaturen sind Text und ändern sich nie.
+- **Einkauf** zählt nur die Zutatenliste, nie die Nennungen im Text.
+- **Entwurf:** liegt nur auf dem Gerät (`apps/web/src/meals/draftStore.ts`, je Haushalt), höchstens
+  einer. Auch das Bearbeiten eines übernommenen Plans ist ein Entwurf: `base` nennt die Gerichte,
+  von denen er ausging. Einzelne Einträge ändert die API nicht direkt.
+- **Übernahme:** `POST /api/meal-plans/adopt` speichert Plan und Einkauf in einer
+  Transaktion. Neue Gerichte stehen nur im Plan (`recipeId` leer). In die Bibliothek kommen sie mit
+  `POST /api/meal-plans/entries/:id/recipe`; steht dasselbe Rezept schon dort, wird es verknüpft. Die Entwurfs-ID verhindert, dass ein zweiter Versuch etwas doppelt anlegt. Belegte
+  Tage ergeben 409 (`days_taken`) und werden erst nach Bestätigung ersetzt. Gerichte aus `base`, die
+  im Entwurf fehlen, werden entfernt, unveränderte behalten ihren Eintrag. Hat jemand anderes den
+  Plan inzwischen geändert, wird nichts gespeichert.
+- **Bewertung:** Tabelle `recipe_ratings`, ein bis fünf Sterne je Person und gespeichertem Rezept.
+  Der Wochenplan der KI bevorzugt gut bewertete Rezepte.
+- **Bedarf:** `shopping-needs.ts` fasst Zutaten je Artikel und Einheit zusammen. Der Plan merkt sich,
+  welche Mengen er auf die Liste gesetzt hat. Spätere Änderungen passen nur diese an; Gekauftes und
+  von Hand Geändertes bleibt.
+- **„Heute gibt es“** (Startseite, 17 Uhr bis Mitternacht) folgt aus Plan und Uhrzeit
+  (`mealForTonight`). Es entstehen keine Termine, Aufgaben oder Erinnerungen.
+- **Vorgaben** je Haushalt: `GET/PUT /api/meal-plans/settings`.
 
 ## Sicherheit der Daten
 

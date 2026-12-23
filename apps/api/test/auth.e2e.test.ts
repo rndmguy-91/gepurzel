@@ -11,8 +11,13 @@ import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CatalogArticleDto } from '@gepurzel/shared';
+import { catalogSeed } from '@gepurzel/shared/catalog';
 import { PrismaClient } from '../src/generated/prisma/client';
+import type { PrismaService } from '../src/prisma/prisma.service';
+import { CatalogService } from '../src/shopping/catalog.service';
 
 const DATABASE_URL = process.env['E2E_DATABASE_URL'];
 const PORT = 3999;
@@ -24,6 +29,8 @@ type FakeOpenAiRequest = {
   input: { type?: string; role?: string; content?: unknown; call_id?: string; output?: string }[];
   tools: { name: string; strict: boolean; parameters: Record<string, unknown> }[];
   store: boolean;
+  text?: { format?: { name?: string } };
+  prompt?: string;
 };
 let openAiHandler: (body: FakeOpenAiRequest) => unknown[] = () => [fakeMessage('Hallo!')];
 const openAiRequests: { body: FakeOpenAiRequest; authorization: string | undefined }[] = [];
@@ -50,6 +57,11 @@ function fakeCall(name: string, args: unknown, id: string) {
 }
 
 function startFakeOpenAi(): Promise<Server> {
+  const picture = sharp({
+    create: { width: 1536, height: 1024, channels: 3, background: '#c96' },
+  })
+    .jpeg()
+    .toBuffer();
   const fake = createServer((req, res) => {
     let raw = '';
     req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
@@ -57,6 +69,12 @@ function startFakeOpenAi(): Promise<Server> {
       const body = JSON.parse(raw) as FakeOpenAiRequest;
       openAiRequests.push({ body, authorization: req.headers.authorization });
       res.setHeader('content-type', 'application/json');
+      if (req.url?.includes('/images/')) {
+        void picture.then((image) =>
+          res.end(JSON.stringify({ created: 0, data: [{ b64_json: image.toString('base64') }] })),
+        );
+        return;
+      }
       res.end(
         JSON.stringify({
           id: `resp_${openAiRequests.length}`,
@@ -611,6 +629,107 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
       await fetch(`${BASE}/shopping?list=${await listId()}`, { headers: { cookie: ownerCookie } })
     ).json()) as { done: boolean }[];
     expect(list).toEqual([expect.objectContaining({ done: true })]);
+  });
+
+  it('liefert allen Haushalten den vollständigen Artikelkatalog, ohne die Liste zu füllen', async () => {
+    expect((await fetch(`${BASE}/shopping/catalog`)).status).toBe(401);
+    const catalog = (await (
+      await fetch(`${BASE}/shopping/catalog`, { headers: { cookie: ownerCookie } })
+    ).json()) as CatalogArticleDto[];
+    expect(catalog).toHaveLength(catalogSeed.length);
+    expect(catalog.find((a) => a.id === 'carrot')).toEqual({
+      id: 'carrot',
+      name: 'Möhren',
+      nameEn: 'Carrot',
+      synonyms: expect.arrayContaining(['Karotte', 'Karotten', 'Möhre']) as string[],
+      category: 'produce',
+      icon: 'ingredients/carrot',
+      iconVariants: [],
+      quantityProfile: 'kilo',
+      unit: 'kg',
+      amounts: [0.5, 1, 1.5, 2, 2.5, 5],
+      popular: true,
+    });
+    const items = (await (
+      await fetch(`${BASE}/shopping?list=${await listId()}`, { headers: { cookie: ownerCookie } })
+    ).json()) as unknown[];
+    expect(items.length).toBeLessThan(5);
+  });
+
+  it('gleicht den Katalog beliebig oft ab, ohne Dubletten und ohne eigene Artikel zu ändern', async () => {
+    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: DATABASE_URL! }) });
+    try {
+      // Eigene Kategorie des Haushalts für einen Katalogartikel
+      const item = (await (
+        await fetch(
+          `${BASE}/shopping`,
+          json(
+            'POST',
+            { listId: await listId(), name: 'Karotten', category: 'frozen' },
+            ownerCookie,
+          ),
+        )
+      ).json()) as { id: string; category: string; icon: string };
+      expect(item).toMatchObject({ category: 'frozen', icon: 'ingredients/carrot' });
+      const own = await prisma.shoppingArticle.findMany({ orderBy: { id: 'asc' } });
+
+      const service = new CatalogService(prisma as unknown as PrismaService);
+      expect(await service.sync()).toBe(0);
+
+      // Veraltete, fehlende und überzählige Zeilen werden repariert, danach ist wieder Ruhe
+      await prisma.catalogArticle.update({ where: { id: 'apple' }, data: { name: 'Alt' } });
+      await prisma.catalogArticle.delete({ where: { id: 'milk' } });
+      await prisma.catalogArticle.create({
+        data: {
+          id: 'x',
+          name: 'X',
+          nameEn: 'X',
+          category: 'other',
+          quantityProfile: 'pack',
+          unit: 'pack',
+        },
+      });
+      expect(await service.sync()).toBe(3);
+      expect(await service.sync()).toBe(0);
+      expect(await prisma.catalogArticle.count()).toBe(catalogSeed.length);
+      expect(await prisma.shoppingArticle.findMany({ orderBy: { id: 'asc' } })).toEqual(own);
+
+      await fetch(`${BASE}/shopping/${item.id}`, json('DELETE', {}, ownerCookie));
+      const again = (await (
+        await fetch(
+          `${BASE}/shopping`,
+          json('POST', { listId: await listId(), name: 'karotten' }, ownerCookie),
+        )
+      ).json()) as { id: string; category: string };
+      expect(again.category).toBe('frozen');
+      await fetch(`${BASE}/shopping/${again.id}`, json('DELETE', {}, ownerCookie));
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+  it('merkt sich das gewählte Icon eines Artikels, aber nur vorhandene Icons', async () => {
+    const add = async (name: string) =>
+      (await (
+        await fetch(`${BASE}/shopping`, json('POST', { listId: await listId(), name }, ownerCookie))
+      ).json()) as { id: string; icon: string | null };
+    const item = await add('Wanderkarte');
+    expect(item.icon).toBeNull();
+    const patch = (icon: string) =>
+      fetch(`${BASE}/shopping/${item.id}`, json('PATCH', { icon }, ownerCookie));
+    expect((await patch('../../geheim')).status).toBe(400);
+    expect(await (await patch('symbol/book')).json()).toMatchObject({ icon: 'symbol/book' });
+
+    await fetch(`${BASE}/shopping/${item.id}`, json('DELETE', {}, ownerCookie));
+    const again = await add('wanderkarte');
+    expect(again.icon).toBe('symbol/book');
+    const articles = (await (
+      await fetch(`${BASE}/shopping/articles`, { headers: { cookie: ownerCookie } })
+    ).json()) as { name: string; icon: string | null }[];
+    expect(articles).toContainEqual(
+      expect.objectContaining({ name: 'Wanderkarte', icon: 'symbol/book' }),
+    );
+    await fetch(`${BASE}/shopping/${again.id}`, json('DELETE', {}, ownerCookie));
   });
 
   it('merkt sich unbekannte Artikel samt korrigierter Kategorie', async () => {
@@ -1620,6 +1739,497 @@ describe.skipIf(!DATABASE_URL)('Auth und Haushalt (E2E)', () => {
       expect((await get<Todo[]>('/todos')).some((t) => t.title === 'Ungültig geplant')).toBe(false);
       const after = (await get<Todo[]>('/todos', foreign)).find((t) => t.id === foreignTask.id);
       expect(after?.slots).toEqual([]);
+    });
+  });
+
+  describe('Rezepte und Wochenplan', () => {
+    type Content = {
+      title: string;
+      servings: number;
+      ingredients: { id: string; name: string; amount: number | null; articleId: string | null }[];
+      steps: { content: Record<string, unknown>[] }[];
+    };
+    type Recipe = {
+      id: string;
+      content: Content;
+      imageId: string | null;
+      imageJob: { status: string } | null;
+      revision: number;
+    };
+    type Entry = {
+      id: string;
+      date: string;
+      servings: number;
+      recipeId: string | null;
+      recipe: Content;
+      outdated: boolean;
+      shoppingListId: string | null;
+      skipped: string[];
+      included: string[];
+    };
+    type Item = { id: string; name: string; quantity: string | null; done: boolean };
+    type DraftDay = {
+      date: string;
+      servings: number;
+      meal: { recipeId: string | null; recipe: Content } | null;
+    };
+
+    const week = ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04', '2027-03-05'];
+    const call = (method: string, path: string, body: unknown = {}, cookie = ownerCookie) =>
+      fetch(`${BASE}${path}`, json(method, body, cookie));
+    const get = async <T>(path: string, cookie = ownerCookie) =>
+      (await (await fetch(`${BASE}${path}`, { headers: { cookie } })).json()) as T;
+    const send = async <T>(method: string, path: string, body: unknown = {}) => {
+      const res = await call(method, path, body);
+      const data = (await res.json()) as T;
+      if (!res.ok) throw new Error(`${res.status} ${JSON.stringify(data)}`);
+      return data;
+    };
+    const plan = (cookie = ownerCookie) =>
+      get<Entry[]>(`/meal-plans?from=${week[0]}&to=2027-03-07`, cookie);
+    /** Übernommenen Plan bearbeiten wie die App: alles als Entwurf, geändert wieder übernehmen */
+    const editPlan = async (
+      change: (days: { entryId: string; date: string; servings: number }[]) => unknown[],
+      extra: Record<string, unknown> = {},
+    ) => {
+      const entries = await plan();
+      return send<{ entries: Entry[] }>('POST', '/meal-plans/adopt', {
+        draftId: crypto.randomUUID(),
+        shoppingListId: entries.find((e) => e.shoppingListId)?.shoppingListId ?? null,
+        base: entries.map((e) => e.id),
+        days: change(entries.map(({ id, date, servings }) => ({ entryId: id, date, servings }))),
+        ...extra,
+      });
+    };
+    const newList = async (name: string) =>
+      (await send<{ id: string }>('POST', '/shopping/lists', { name })).id;
+    const items = async (list: string) => {
+      const all = await get<Item[]>(`/shopping?list=${list}`);
+      return Object.fromEntries(all.filter((i) => !i.done).map((i) => [i.name, i.quantity]));
+    };
+
+    const content = (title: string, lines: [string, number | null, string][], servings = 4) => ({
+      title,
+      servings,
+      totalMinutes: 30,
+      ingredients: lines.map(([name, amount, unit], i) => ({ id: `z${i}`, name, amount, unit })),
+      steps: [
+        {
+          id: 's1',
+          content: [
+            { type: 'text', value: 'Koche ' },
+            { type: 'ingredient', ingredientId: 'z0' },
+          ],
+        },
+      ],
+    });
+
+    /** Antwort des nachgebildeten Modells auf eine Rezept-Anfrage */
+    const aiRecipe = (title: string, main = 'Reis') => ({
+      title,
+      description: 'Schnell und cremig.',
+      total_minutes: 25,
+      prep_minutes: null,
+      cook_minutes: null,
+      kcal_per_serving: 600,
+      diet: 'vegetarian',
+      ingredients: [
+        { key: 'a', name: main, amount: 300, unit: 'g', note: null, scalable: true },
+        { key: 'b', name: 'Kochsahne', amount: 200, unit: 'ml', note: null, scalable: true },
+        { key: 'c', name: 'Salz', amount: null, unit: 'none', note: null, scalable: true },
+      ],
+      steps: [
+        {
+          title: 'Reis kochen',
+          parts: [
+            { text: 'Koche ', ingredient: null, amount: null, mention: false, label: null },
+            { text: null, ingredient: 'a', amount: null, mention: false, label: null },
+            { text: ' mit ', ingredient: null, amount: null, mention: false, label: null },
+            { text: null, ingredient: 'b', amount: 150, mention: false, label: null },
+          ],
+        },
+      ],
+    });
+    const wish = (body: FakeOpenAiRequest) => body.input as unknown as string;
+    /** Plan: jeder angefragte Tag ein Gericht; das erste ist ein vorhandenes Rezept, falls es eins gibt */
+    const planner = (body: FakeOpenAiRequest) => {
+      const text = wish(body);
+      if (body.text?.format?.name === 'rezept') {
+        const title = /Gericht: (.*)/.exec(text)?.[1] ?? 'Ersatzgericht';
+        return [fakeMessage(JSON.stringify(aiRecipe(title)))];
+      }
+      const days = [...text.matchAll(/, (\d{4}-\d\d-\d\d): (\d+) Portionen/g)];
+      return [
+        fakeMessage(
+          JSON.stringify({
+            meals: days.map(([, date, servings], i) => ({
+              date,
+              servings: Number(servings),
+              existing: i === 0 && text.includes('\nr1: ') ? 'r1' : null,
+              title: `Gericht ${i + 1}`,
+              idea: 'lecker',
+              diet: 'vegetarian',
+              minutes: 30,
+            })),
+          }),
+        ),
+      ];
+    };
+
+    it('verwaltet Rezepte und ordnet Zutaten dem Katalog zu', async () => {
+      const recipe = await send<Recipe>(
+        'POST',
+        '/recipes',
+        content('Reistopf', [
+          ['Reis', 300, 'g'],
+          ['Paprikas', 2, 'piece'],
+          ['Salz', null, 'none'],
+        ]),
+      );
+      expect(recipe.content.ingredients[0]!.articleId).toBe('rice');
+
+      const bad = content('Kaputt', [['Reis', 1, 'g']]);
+      bad.steps[0]!.content[1] = { type: 'ingredient', ingredientId: 'fehlt' };
+      expect((await call('POST', '/recipes', bad)).status).toBe(400);
+
+      const copy = await send<Recipe>('POST', `/recipes/${recipe.id}/duplicate`);
+      expect(copy.content.title).toBe('Reistopf (Kopie)');
+      expect((await call('DELETE', `/recipes/${copy.id}`)).status).toBe(204);
+      expect(await get<unknown[]>('/recipes')).toHaveLength(1);
+    });
+
+    it('speichert Bilder verkleinert und nur für den eigenen Haushalt', async () => {
+      const [recipe] = await get<{ id: string }[]>('/recipes');
+      const photo = await sharp({
+        create: { width: 3000, height: 2000, channels: 3, background: '#4a6' },
+      })
+        .png()
+        .toBuffer();
+      const saved = await send<Recipe>('PUT', `/recipes/${recipe!.id}/image`, {
+        data: photo.toString('base64'),
+      });
+      const url = `${BASE}/recipe-images/${saved.imageId}`;
+      const res = await fetch(url, { headers: { cookie: ownerCookie } });
+      expect(res.headers.get('content-type')).toBe('image/jpeg');
+      const meta = await sharp(Buffer.from(await res.arrayBuffer())).metadata();
+      expect(meta.width).toBe(1600);
+      expect((await fetch(url)).status).toBe(401);
+      expect(
+        (await call('PUT', `/recipes/${recipe!.id}/image`, { data: 'a2VpbiBCaWxk' })).status,
+      ).toBe(400);
+
+      openAiRequests.length = 0;
+      await send('POST', `/recipes/${recipe!.id}/image/generate`);
+      await expect
+        .poll(async () => (await get<Recipe>(`/recipes/${recipe!.id}`)).imageJob, { timeout: 8000 })
+        .toBeNull();
+      expect((await get<Recipe>(`/recipes/${recipe!.id}`)).imageId).not.toBe(saved.imageId);
+      expect(openAiRequests).toHaveLength(1);
+      expect(openAiRequests[0]!.body.prompt).toContain('Reistopf');
+    });
+
+    it('merkt sich Vorgaben und die Standardliste, auch wenn die Liste gelöscht wird', async () => {
+      const defaults = await get<Record<string, unknown>>('/meal-plans/settings');
+      const listId = await newList('Nur kurz');
+      const saved = await send<Record<string, unknown>>('PUT', '/meal-plans/settings', {
+        ...defaults,
+        restrictions: ['Soja vermeiden'],
+        maxMeatDishes: 3,
+        shoppingListId: listId,
+      });
+      expect(saved).toMatchObject({ shoppingListId: listId, restrictions: ['Soja vermeiden'] });
+      await call('DELETE', `/shopping/lists/${listId}`);
+      expect(await get('/meal-plans/settings')).toMatchObject({
+        shoppingListId: null,
+        restrictions: ['Soja vermeiden'],
+      });
+    });
+
+    it('erzeugt einen Entwurf aus Vorgaben und Wünschen, ohne etwas zu speichern', async () => {
+      openAiHandler = planner;
+      openAiRequests.length = 0;
+      const before = await get<unknown[]>('/recipes');
+      const { days } = await send<{ days: DraftDay[] }>('POST', '/meal-plans/generate', {
+        from: week[0],
+        to: '2027-03-07',
+        days: week.slice(0, 3).map((date) => ({ date, servings: 4 })),
+        wishes: 'Bitte vegetarisch',
+      });
+      expect(days.map((d) => d.meal?.recipe.title)).toEqual(['Reistopf', 'Gericht 2', 'Gericht 3']);
+      expect(days[0]!.meal!.recipeId).not.toBeNull();
+      expect(days[1]!.meal!.recipeId).toBeNull();
+      expect(days[1]!.meal!.recipe.steps[0]).toMatchObject({ title: 'Reis kochen' });
+      // 150 von 200 ml
+      expect(days[1]!.meal!.recipe.steps[0]!.content[3]).toMatchObject({ share: 0.75 });
+      const [outline] = openAiRequests;
+      expect(outline!.body.instructions).toContain('Soja vermeiden');
+      expect(wish(outline!.body)).toContain('Bitte vegetarisch');
+      expect(await get('/recipes')).toEqual(before);
+      expect(await plan()).toEqual([]);
+      expect(await get('/meal-plans/settings')).not.toHaveProperty('wishes');
+    });
+
+    it('verlangt eine neue Antwort, wenn ein Rezept gegen Verbote verstößt', async () => {
+      let tries = 0;
+      openAiHandler = () => [
+        fakeMessage(JSON.stringify(aiRecipe('Pfanne', ++tries === 1 ? 'Sojasoße' : 'Nudeln'))),
+      ];
+      const meal = await send<{ recipe: Content }>('POST', '/meal-plans/replace', {
+        date: week[0],
+        servings: 2,
+        mode: 'replace',
+        instruction: 'mit Sojasoße',
+        current: null,
+        others: ['Reistopf'],
+      });
+      expect(tries).toBe(2);
+      expect(meal.recipe.ingredients[0]!.name).toBe('Nudeln');
+      expect(meal.recipe.servings).toBe(2);
+    });
+
+    it('übernimmt einen Entwurf genau einmal, auch bei doppelter Anfrage', async () => {
+      const listId = await newList('Wochenplan');
+      await send('POST', '/shopping', { listId, name: 'Reis', quantity: '1 kg' });
+      await send('POST', '/shopping', { listId, name: 'Klopapier' });
+      const [known] = await get<{ id: string }[]>('/recipes');
+      const body = {
+        draftId: '6a0a2f4e-7a0e-4f0c-9a53-0d6a1f1f0001',
+        shoppingListId: listId,
+        days: [
+          { date: week[0], servings: 2, recipeId: known!.id },
+          {
+            date: week[1],
+            servings: 4,
+            recipe: content('Sahnereis', [
+              ['Reis', 200, 'g'],
+              ['Kochsahne', 200, 'ml'],
+              ['Salz', null, 'none'],
+            ]),
+          },
+          {
+            date: week[2],
+            servings: 8,
+            recipe: content('Rahmpfanne', [
+              ['Kochsahne', 125, 'ml'],
+              ['laktosefreie Kochsahne', 100, 'ml'],
+            ]),
+          },
+        ],
+      };
+      const [first, second] = await Promise.all([
+        send<{ entries: Entry[]; shoppingCount: number }>('POST', '/meal-plans/adopt', body),
+        send<{ entries: Entry[] }>('POST', '/meal-plans/adopt', body),
+      ]);
+      expect(second.entries.map((e) => e.id)).toEqual(first.entries.map((e) => e.id));
+      expect(first.shoppingCount).toBe(4);
+      // Neue Gerichte stehen nur im Plan, nicht in der Bibliothek
+      expect(await get<unknown[]>('/recipes')).toHaveLength(1);
+      expect((await plan()).map((e) => e.recipeId)).toEqual([known!.id, null, null]);
+      // 150 g + 200 g zu den eigenen 1 kg; Salz gilt als vorrätig
+      expect(await items(listId)).toEqual({
+        Reis: '1,35 kg',
+        Klopapier: null,
+        Paprika: '1 Stück',
+        Kochsahne: '450 ml',
+        'laktosefreie Kochsahne': '200 ml',
+      });
+    });
+
+    it('speichert ein geplantes Gericht auf Wunsch als Rezept, aber nur einmal', async () => {
+      const [, sahnereis] = await plan();
+      const path = `/meal-plans/entries/${sahnereis!.id}/recipe`;
+      const [a, b] = await Promise.all([send<Recipe>('POST', path), send<Recipe>('POST', path)]);
+      expect(a.id).toBe(b.id);
+      expect(a.content.title).toBe('Sahnereis');
+      expect(await get<unknown[]>('/recipes')).toHaveLength(2);
+      expect((await plan())[1]).toMatchObject({ recipeId: a.id, outdated: false });
+
+      // Genau dieses Rezept noch einmal geplant: verknüpfen statt doppelt speichern
+      const { entries } = await send<{ entries: Entry[] }>('POST', '/meal-plans/adopt', {
+        draftId: crypto.randomUUID(),
+        shoppingListId: null,
+        days: [{ date: week[4], servings: 2, recipe: a.content }],
+      });
+      const again = await send<Recipe>('POST', `/meal-plans/entries/${entries[0]!.id}/recipe`);
+      expect(again.id).toBe(a.id);
+      await editPlan((days) => days.filter((d) => d.date !== week[4]));
+      expect((await call('POST', `/meal-plans/entries/${crypto.randomUUID()}/recipe`)).status).toBe(
+        404,
+      );
+    });
+
+    it('bewertet Rezepte je Person und bildet den Durchschnitt', async () => {
+      const [recipe] = await get<{ id: string; rating: number | null }[]>('/recipes');
+      expect(recipe!.rating).toBeNull();
+      const path = `/recipes/${recipe!.id}/rating`;
+      type Rated = Recipe & { ratings: { userId: string; stars: number }[] };
+      await send('PUT', path, { stars: 2 });
+      const rated = await send<Rated>('PUT', path, { stars: 5 });
+      expect(rated.ratings.map((r) => r.stars)).toEqual([5]);
+      expect(rated.revision).toBe(1);
+      expect((await get<{ rating: number }[]>('/recipes'))[0]!.rating).toBe(5);
+      expect((await call('PUT', path, { stars: 6 })).status).toBe(400);
+      expect((await send<Rated>('PUT', path, { stars: null })).ratings).toEqual([]);
+    });
+
+    it('fragt nach, bevor belegte Tage ersetzt werden, und lässt sonst alles unverändert', async () => {
+      const recipes = await get<unknown[]>('/recipes');
+      const res = await call('POST', '/meal-plans/adopt', {
+        draftId: '6a0a2f4e-7a0e-4f0c-9a53-0d6a1f1f0002',
+        shoppingListId: null,
+        days: [{ date: week[1], servings: 2, recipe: content('Neu', [['Reis', 1, 'g']]) }],
+      });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: 'days_taken' });
+      expect(await get('/recipes')).toEqual(recipes);
+    });
+
+    it('passt die Einkaufsliste bei Änderungen an und schont Gekauftes und Eigenes', async () => {
+      const lists = await get<{ id: string; name: string }[]>('/shopping/lists');
+      const listId = lists.find((l) => l.name === 'Wochenplan')!.id;
+      const portions = (index: number, servings: number) =>
+        editPlan((days) => days.map((d, i) => (i === index ? { ...d, servings } : d)));
+      const before = await plan();
+      const all = await get<Item[]>(`/shopping?list=${listId}`);
+      const id = (name: string) => all.find((i) => i.name === name)!.id;
+
+      // Halbe Portionen am Dienstag: 100 g Reis und 100 ml Sahne weniger
+      await portions(1, 2);
+      expect(await items(listId)).toMatchObject({ Reis: '1,25 kg', Kochsahne: '350 ml' });
+      expect((await plan()).map((e) => e.id)).toEqual(before.map((e) => e.id));
+
+      // Gekauft wird angerechnet: nur der Mehrbedarf kommt neu dazu
+      await send('PATCH', `/shopping/${id('laktosefreie Kochsahne')}`, {
+        quantity: '200 ml',
+        done: true,
+      });
+      await portions(2, 12);
+      expect(await items(listId)).toMatchObject({
+        'laktosefreie Kochsahne': '100 ml',
+        Kochsahne: '475 ml',
+      });
+
+      // Einkaufsliste abwählen und wieder wählen
+      await editPlan((days) => days, { shoppingListId: null, moveShopping: true });
+      expect(await items(listId)).toEqual({ Reis: '1 kg', Klopapier: null });
+      await editPlan((days) => days, { shoppingListId: listId, moveShopping: true });
+      expect(await items(listId)).toMatchObject({ Reis: '1,25 kg', Kochsahne: '475 ml' });
+
+      // Von Hand geändert: der Wochenplan fasst die Menge nicht mehr an
+      const pepper = (await get<Item[]>(`/shopping?list=${listId}`)).find(
+        (i) => i.name === 'Paprika' && !i.done,
+      )!;
+      await send('PATCH', `/shopping/${pepper.id}`, { quantity: '3 Stück' });
+      await editPlan(() => []);
+      expect(await plan()).toEqual([]);
+      expect(await items(listId)).toEqual({ Reis: '1 kg', Klopapier: null, Paprika: '3 Stück' });
+      const bought = await get<Item[]>(`/shopping?list=${listId}`);
+      expect(bought.find((i) => i.id === id('laktosefreie Kochsahne'))).toMatchObject({
+        done: true,
+        quantity: '200 ml',
+      });
+    });
+
+    it('hält geplante Gerichte fest, wenn sich das Rezept ändert, und tauscht Tage', async () => {
+      const recipe = await send<Recipe>('POST', '/recipes', content('Suppe', [['Reis', 100, 'g']]));
+      const adopt = async (date: string, servings: number) =>
+        (
+          await send<{ entries: Entry[] }>('POST', '/meal-plans/adopt', {
+            draftId: crypto.randomUUID(),
+            shoppingListId: null,
+            days: [{ date, servings, recipeId: recipe.id }],
+          })
+        ).entries[0]!;
+      const entry = await adopt(week[3]!, 2);
+      await send('PUT', `/recipes/${recipe.id}`, content('Suppe', [['Reis', 900, 'g']]));
+      const other = await adopt(week[4]!, 4);
+      // Tage tauschen; das zuerst geplante Gericht behält seinen Rezeptstand
+      await editPlan(([a, b]) => [
+        { ...a, date: week[4] },
+        { ...b, date: week[3] },
+      ]);
+      expect((await plan()).map((e) => [e.id, e.date, e.outdated])).toEqual([
+        [other.id, week[3], false],
+        [entry.id, week[4], true],
+      ]);
+      let planned = (await plan())[1];
+      expect(planned!.recipe.ingredients[0]!.amount).toBe(100);
+      await call('DELETE', `/recipes/${recipe.id}`);
+      [planned] = await plan();
+      expect(planned).toMatchObject({ recipeId: null, recipe: { title: 'Suppe' } });
+    });
+
+    it('trennt Haushalte', async () => {
+      const res = await fetch(
+        `${BASE}/auth/login`,
+        json('POST', { email: 'alex@example.test', password: 'ein-langes-passwort' }),
+      );
+      const foreign = sessionCookie(res);
+      expect((await call('POST', '/household/new', { name: 'Kochfremd' }, foreign)).ok).toBe(true);
+      const [recipe] = await get<{ id: string; imageId: string | null }[]>('/recipes');
+      const [entry] = await plan();
+      expect(await get('/recipes', foreign)).toEqual([]);
+      expect(await plan(foreign)).toEqual([]);
+      const status = async (method: string, path: string, body?: unknown) =>
+        (await call(method, path, body, foreign)).status;
+      expect(
+        (await fetch(`${BASE}/recipes/${recipe!.id}`, { headers: { cookie: foreign } })).status,
+      ).toBe(404);
+      expect(await status('DELETE', `/recipes/${recipe!.id}`)).toBe(404);
+      expect(await status('PUT', `/recipes/${recipe!.id}/rating`, { stars: 1 })).toBe(404);
+      expect(await status('POST', `/meal-plans/entries/${entry!.id}/recipe`)).toBe(404);
+      // Fremde Gerichte lassen sich weder entfernen noch übernehmen
+      await status('POST', '/meal-plans/adopt', {
+        draftId: crypto.randomUUID(),
+        shoppingListId: null,
+        base: [entry!.id],
+        days: [],
+      });
+      expect((await plan()).some((e) => e.id === entry!.id)).toBe(true);
+      const withImage = (await get<{ imageId: string | null }[]>('/recipes')).find(
+        (r) => r.imageId,
+      );
+      expect(
+        (
+          await fetch(`${BASE}/recipe-images/${withImage!.imageId}`, {
+            headers: { cookie: foreign },
+          })
+        ).status,
+      ).toBe(404);
+      const [ownList] = await get<{ id: string }[]>('/shopping/lists');
+      expect(
+        await status('POST', '/meal-plans/adopt', {
+          draftId: '6a0a2f4e-7a0e-4f0c-9a53-0d6a1f1f0003',
+          shoppingListId: ownList!.id,
+          days: [{ date: week[0], servings: 2, recipe: content('X', [['Reis', 1, 'g']]) }],
+        }),
+      ).toBe(404);
+      expect(await get('/recipes', foreign)).toEqual([]);
+    });
+
+    it('liefert über den Assistenten nur Entwürfe', async () => {
+      openAiHandler = (body) => {
+        if (body.text) return planner(body);
+        return toolOutputs(body).length === 0
+          ? [
+              fakeCall(
+                'suggest_meal',
+                { date: week[3], recipe_id: null, wish: 'vegetarisch', servings: null },
+                'swap',
+              ),
+            ]
+          : [fakeMessage('Der Vorschlag liegt bereit.')];
+      };
+      const before = await plan();
+      const reply = await send<{ status: string; mealDraft?: { days: DraftDay[] } }>(
+        'POST',
+        '/ai/chat',
+        { message: 'Tausche Donnerstag gegen etwas Vegetarisches' },
+      );
+      expect(reply.status).toBe('done');
+      expect(reply.mealDraft!.days).toHaveLength(1);
+      expect(reply.mealDraft!.days[0]).toMatchObject({ date: week[3], servings: 4 });
+      expect(await plan()).toEqual(before);
     });
   });
 

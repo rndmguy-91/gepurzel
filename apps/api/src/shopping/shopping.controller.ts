@@ -13,6 +13,7 @@ import {
 import {
   shoppingItemInputSchema,
   shoppingItemUpdateSchema,
+  type CatalogArticleDto,
   type ShoppingArticleDto,
   type ShoppingItemDto,
   type ShoppingItemInput,
@@ -20,11 +21,15 @@ import {
 } from '@gepurzel/shared';
 import { CurrentAuth, type AuthContext } from '../auth/auth-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { CatalogService } from './catalog.service';
 import { ShoppingService } from './shopping.service';
 
 @Controller('shopping')
 export class ShoppingController {
-  constructor(private readonly shopping: ShoppingService) {}
+  constructor(
+    private readonly shopping: ShoppingService,
+    private readonly catalog: CatalogService,
+  ) {}
 
   /** Artikel einer Liste: GET /shopping?list=<id> */
   @Get()
@@ -39,6 +44,12 @@ export class ShoppingController {
   @Get('articles')
   articles(@CurrentAuth() auth: AuthContext): Promise<ShoppingArticleDto[]> {
     return this.shopping.articles(auth.household.id);
+  }
+
+  /** Basiskatalog für alle Haushalte: Namen, Synonyme, Icons, Mengenprofile */
+  @Get('catalog')
+  catalogArticles(): CatalogArticleDto[] {
+    return this.catalog.all();
   }
 
   @Post()

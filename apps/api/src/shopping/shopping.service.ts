@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   articleKey,
+  catalogIcon,
   categorize,
+  isKnownIcon,
   shoppingItemInputSchema,
   shoppingItemUpdateSchema,
   type ShoppingArticleDto,
@@ -10,7 +12,9 @@ import {
   type ShoppingItemInput,
   type ShoppingItemUpdate,
 } from '@gepurzel/shared';
+import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { CatalogService } from './catalog.service';
 
 type ItemRow = {
   id: string;
@@ -21,28 +25,43 @@ type ItemRow = {
   doneAt: Date | null;
 };
 
-const RECENT_DONE = 30;
+/** Selbst gewählte Icons eines Haushalts nach Artikelschlüssel */
+type OwnIcons = ReadonlyMap<string, string>;
 
-export function toItemDto(row: ItemRow): ShoppingItemDto {
-  return {
-    id: row.id,
-    listId: row.listId,
-    name: row.name,
-    quantity: row.quantity,
-    category: row.category as ShoppingCategory,
-    done: row.doneAt !== null,
-    doneAt: row.doneAt?.toISOString() ?? null,
-  };
-}
+const RECENT_DONE = 30;
 
 @Injectable()
 export class ShoppingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly catalog: CatalogService,
+  ) {}
+
+  private toDto(row: ItemRow, icons: OwnIcons): ShoppingItemDto {
+    return {
+      id: row.id,
+      listId: row.listId,
+      name: row.name,
+      quantity: row.quantity,
+      category: row.category as ShoppingCategory,
+      icon: icons.get(articleKey(row.name)) ?? catalogIcon(row.name, this.catalog.index),
+      done: row.doneAt !== null,
+      doneAt: row.doneAt?.toISOString() ?? null,
+    };
+  }
+
+  private async ownIcons(householdId: string): Promise<OwnIcons> {
+    const rows = await this.prisma.shoppingArticle.findMany({
+      where: { householdId, icon: { not: null } },
+      select: { key: true, icon: true },
+    });
+    return new Map(rows.map((row) => [row.key, row.icon!]));
+  }
 
   /** Offene Artikel einer Liste und ihre zuletzt gekauften (zum schnellen erneuten Hinzufügen). */
   async list(householdId: string, listId: string): Promise<ShoppingItemDto[]> {
     await this.assertList(householdId, listId);
-    const [open, done] = await Promise.all([
+    const [open, done, icons] = await Promise.all([
       this.prisma.shoppingItem.findMany({
         where: { householdId, listId, doneAt: null },
         orderBy: { createdAt: 'asc' },
@@ -52,8 +71,9 @@ export class ShoppingService {
         orderBy: { doneAt: 'desc' },
         take: RECENT_DONE,
       }),
+      this.ownIcons(householdId),
     ]);
-    return [...open, ...done].map(toItemDto);
+    return [...open, ...done].map((row) => this.toDto(row, icons));
   }
 
   async byIds(householdId: string, ids: string[]): Promise<ShoppingItemDto[]> {
@@ -61,7 +81,8 @@ export class ShoppingService {
     const rows = await this.prisma.shoppingItem.findMany({
       where: { householdId, id: { in: ids } },
     });
-    return rows.map(toItemDto);
+    const icons = await this.ownIcons(householdId);
+    return rows.map((row) => this.toDto(row, icons));
   }
 
   /**
@@ -88,9 +109,13 @@ export class ShoppingService {
           doneAt: null,
           quantity: input.quantity ?? (existing.doneAt ? null : existing.quantity),
           category,
+          // Erneut gewünscht nach dem Kauf: ab jetzt ein eigener Eintrag, kein Bedarf des Wochenplans
+          ...(existing.doneAt
+            ? { ownQuantity: null, planQuantity: null, fromPlan: false, needs: { deleteMany: {} } }
+            : {}),
         },
       });
-      return toItemDto(row);
+      return this.toDto(row, await this.ownIcons(householdId));
     }
     const row = await this.prisma.shoppingItem.create({
       data: {
@@ -102,11 +127,14 @@ export class ShoppingService {
         category,
       },
     });
-    return toItemDto(row);
+    return this.toDto(row, await this.ownIcons(householdId));
   }
 
   async update(householdId: string, id: string, raw: ShoppingItemUpdate): Promise<ShoppingItemDto> {
     const input = shoppingItemUpdateSchema.parse(raw);
+    if (input.icon && !isKnownIcon(input.icon, this.catalog.index)) {
+      throw new BadRequestException('Dieses Icon gibt es nicht');
+    }
     const existing = await this.prisma.shoppingItem.findFirst({ where: { id, householdId } });
     if (!existing) throw new NotFoundException('Artikel nicht gefunden');
     const row = await this.prisma.shoppingItem.update({
@@ -117,20 +145,20 @@ export class ShoppingService {
         ...(input.done === undefined ? {} : { doneAt: input.done ? new Date() : null }),
       },
     });
-    if (input.category) {
-      // Korrektur gilt auch für künftige Einträge desselben Artikels
+    if (input.category || input.icon) {
+      // Kategorie und Icon gelten auch für künftige Einträge desselben Artikels
+      const key = articleKey(existing.name);
+      const chosen = {
+        ...(input.category ? { category: input.category } : {}),
+        ...(input.icon ? { icon: input.icon } : {}),
+      };
       await this.prisma.shoppingArticle.upsert({
-        where: { householdId_key: { householdId, key: articleKey(existing.name) } },
-        create: {
-          householdId,
-          name: existing.name,
-          key: articleKey(existing.name),
-          category: input.category,
-        },
-        update: { category: input.category },
+        where: { householdId_key: { householdId, key } },
+        create: { householdId, name: existing.name, key, category: existing.category, ...chosen },
+        update: chosen,
       });
     }
-    return toItemDto(row);
+    return this.toDto(row, await this.ownIcons(householdId));
   }
 
   private async assertList(householdId: string, listId: string): Promise<void> {
@@ -148,6 +176,7 @@ export class ShoppingService {
     return rows.map((row) => ({
       name: row.name,
       category: row.category as ShoppingCategory,
+      icon: row.icon,
       useCount: row.useCount,
     }));
   }
@@ -156,15 +185,21 @@ export class ShoppingService {
    * Zählt die Nutzung eines Artikels hoch oder legt ihn an und liefert seine Kategorie:
    * ausdrücklich angegeben > früher vom Haushalt gewählt > Katalog > „Sonstiges“.
    */
-  private async rememberArticle(
+  async rememberArticle(
     householdId: string,
     name: string,
-    category: ShoppingCategory | undefined,
+    category?: ShoppingCategory,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<ShoppingCategory> {
     const key = articleKey(name);
-    const row = await this.prisma.shoppingArticle.upsert({
+    const row = await db.shoppingArticle.upsert({
       where: { householdId_key: { householdId, key } },
-      create: { householdId, name, key, category: category ?? categorize(name) },
+      create: {
+        householdId,
+        name,
+        key,
+        category: category ?? categorize(name, this.catalog.index),
+      },
       update: {
         useCount: { increment: 1 },
         lastUsedAt: new Date(),

@@ -69,6 +69,23 @@ export function SettingsOverview({ me }: { me: Me }) {
           </li>
         ))}
       </ListGroup>
+
+      {/* Namensnennung nach CC BY 4.0, muss sichtbar bleiben */}
+      <p className="legal-note">
+        Lebensmittel-Icons:{' '}
+        <a href="https://foodiconpack.com" target="_blank" rel="noreferrer">
+          Food Icon Pack
+        </a>{' '}
+        von Michael Bollin, Lizenz{' '}
+        <a
+          href="https://creativecommons.org/licenses/by/4.0/deed.de"
+          target="_blank"
+          rel="noreferrer"
+        >
+          CC BY 4.0
+        </a>
+        , Farbe angepasst.
+      </p>
     </div>
   );
 }

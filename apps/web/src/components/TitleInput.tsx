@@ -2,8 +2,12 @@ import { useLayoutEffect, useRef } from 'react';
 import { plainLabel } from '../lib/noAutofill';
 
 function fitHeight(el: HTMLTextAreaElement) {
+  // Safari misst einen mehrzeiligen Platzhalter nicht mit: kurz als Text einsetzen
+  const empty = el.value === '' && el.placeholder !== '';
+  if (empty) el.value = el.placeholder;
   el.style.height = 'auto';
   el.style.height = `${el.scrollHeight}px`;
+  if (empty) el.value = '';
 }
 
 /**
@@ -30,7 +34,10 @@ function useAutoHeight(value: string) {
   return ref;
 }
 
-/** Notiz direkt unter dem Titel in derselben Gruppe, ohne Bezeichnung und Trennlinie; wächst mit. */
+/**
+ * Mehrzeiliger Text ohne Bezeichnung, wächst mit: allein in einer Gruppe so hoch wie eine Zeile,
+ * unter einem `TitleInput` als dessen Notiz.
+ */
 export function NoteInput({
   label = 'Notiz',
   placeholder = 'Notiz hinzufügen',

@@ -2,7 +2,7 @@
 
 Der Assistent (runder KI-Button, auf jeder Seite) beantwortet Fragen und führt Aktionen in
 gepurzel aus: Aufgaben anlegen und einplanen, Termine anlegen, Einkäufe hinzufügen,
-Erinnerungen setzen. Er arbeitet nur über einen festen Katalog von Werkzeugen, die die
+Erinnerungen setzen, Rezepte schreiben und Wochenpläne entwerfen. Er arbeitet nur über einen festen Katalog von Werkzeugen, die die
 bestehenden Fach-Services aufrufen.
 
 ## Aufbau
@@ -35,22 +35,50 @@ mit; der Server speichert keinen Verlauf. Anfragen an OpenAI laufen mit `store: 
 
 ## Werkzeuge
 
-| Werkzeug                 | Art    | Zweck                                                    |
-| ------------------------ | ------ | -------------------------------------------------------- |
-| `list_household_members` | lesen  | Mitglieder, um Personen zu erkennen                      |
-| `list_tasks`             | lesen  | Aufgaben nach Zeitraum, Person, Suchtext                 |
-| `create_task`            | ändern | Aufgabe anlegen, optional einplanen und Fälligkeit       |
-| `schedule_task`          | ändern | bestehende Aufgabe einplanen/umplanen                    |
-| `assign_task`            | ändern | Zuständige festlegen                                     |
-| `list_calendar`          | lesen  | Termine und eingeplante Aufgaben (max. 31 Tage)          |
-| `create_event`           | ändern | Termin anlegen (ganztägig oder mit Uhrzeit)              |
-| `update_event`           | ändern | Termin verschieben, Zeit oder Ort ändern                 |
-| `list_shopping_lists`    | lesen  | Einkaufslisten                                           |
-| `add_shopping_items`     | ändern | einen oder mehrere Artikel hinzufügen                    |
-| `list_reminders`         | lesen  | anstehende Erinnerungen                                  |
-| `create_reminder`        | ändern | eigenständig, an Aufgabe oder Termin (fest oder relativ) |
+| Werkzeug                      | Art     | Zweck                                                    |
+| ----------------------------- | ------- | -------------------------------------------------------- |
+| `list_household_members`      | lesen   | Mitglieder, um Personen zu erkennen                      |
+| `list_tasks`                  | lesen   | Aufgaben nach Zeitraum, Person, Suchtext                 |
+| `create_task`                 | ändern  | Aufgabe anlegen, optional einplanen und Fälligkeit       |
+| `schedule_task`               | ändern  | bestehende Aufgabe einplanen/umplanen                    |
+| `assign_task`                 | ändern  | Zuständige festlegen                                     |
+| `list_calendar`               | lesen   | Termine und eingeplante Aufgaben (max. 31 Tage)          |
+| `create_event`                | ändern  | Termin anlegen (ganztägig oder mit Uhrzeit)              |
+| `update_event`                | ändern  | Termin verschieben, Zeit oder Ort ändern                 |
+| `list_shopping_lists`         | lesen   | Einkaufslisten                                           |
+| `add_shopping_items`          | ändern  | einen oder mehrere Artikel hinzufügen                    |
+| `list_reminders`              | lesen   | anstehende Erinnerungen                                  |
+| `create_reminder`             | ändern  | eigenständig, an Aufgabe oder Termin (fest oder relativ) |
+| `get_meal_plan`               | lesen   | was wann gekocht wird                                    |
+| `search_recipes`              | lesen   | Rezepte nach Name oder Zutat                             |
+| `get_recipe`                  | lesen   | ein Rezept mit Zutaten und Zubereitung                   |
+| `rate_recipe`                 | ändern  | gespeichertes Rezept mit Sternen bewerten                |
+| `create_recipe`               | ändern  | neues Rezept schreiben und speichern                     |
+| `create_meal_plan_draft`      | Entwurf | Wochenplan vorschlagen, speichert nichts                 |
+| `suggest_meal`                | Entwurf | Gericht für einen Tag vorschlagen, speichert nichts      |
+| `add_recipe_to_shopping_list` | ändern  | Zutaten eines Rezepts einkaufen                          |
 
 Löschen bietet der Assistent bewusst nicht an.
+
+**Wochenpläne nur als Entwurf:** `create_meal_plan_draft` und `suggest_meal` geben ihren Vorschlag
+als `mealDraft` in der Antwort zurück. Der Chat zeigt dazu „Vorschlag ansehen“ und legt ihn in den
+Entwurf der Woche; verbindlich wird er erst mit „Wochenplan übernehmen“ in der App. Ein Werkzeug zum Übernehmen gibt es absichtlich nicht.
+
+## Rezepte und Wochenpläne erzeugen
+
+Auch ohne Chat nutzen die Seiten Rezepte und Wochenplan die KI (`apps/api/src/meals/`):
+
+1. **Gerichte wählen:** eine Anfrage mit Vorgaben des Haushalts, Wünschen der Woche, Tagen,
+   vorhandenen Rezepten und den Gerichten der letzten Wochen.
+2. **Rezepte schreiben:** je neuem Gericht eine Anfrage, gleichzeitig.
+
+Beide Antworten sind strukturiert (JSON-Schema) und werden mit Zod und den Regeln aus
+`packages/shared/src/recipes.ts` geprüft; ungültige Verweise auf Zutaten werden abgelehnt.
+Verbindliche Einschränkungen stehen über den Wünschen der Woche. Mengen rechnet nie die KI um.
+
+**Bilder** entstehen nur auf Knopfdruck („Bild mit Bla erzeugen“) im Hintergrund. Ein Bild kostet
+mit der Voreinstellung wenige Cent. OpenAI kann dafür eine Verifizierung der Organisation verlangen
+(platform.openai.com › Settings › Organization).
 
 ## Umgebungsvariablen
 
@@ -59,6 +87,8 @@ Löschen bietet der Assistent bewusst nicht an.
 | `OPENAI_API_KEY`          | nein    | Zugang zur OpenAI API. Ohne: App läuft, KI meldet „nicht eingerichtet“ |
 | `OPENAI_MODEL`            | nein    | Modell, Standard `gpt-6-luna`                                          |
 | `OPENAI_REASONING_EFFORT` | nein    | Denkaufwand (`none` … `max`), nur wenn das Modell es kann              |
+| `OPENAI_IMAGE_MODEL`      | nein    | Modell für Rezeptbilder, Standard siehe `.env.example`                 |
+| `OPENAI_IMAGE_QUALITY`    | nein    | Bildqualität und damit Preis (`low`, `medium`, `high`)                 |
 | `OPENAI_BASE_URL`         | nein    | andere API-Adresse, z. B. der nachgebildete Dienst in Tests            |
 
 - **Lokal:** in der nicht eingecheckten `.env`.

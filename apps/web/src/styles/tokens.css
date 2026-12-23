@@ -130,6 +130,7 @@
   --size-switch-width: 51px;
   --size-switch-height: 31px;
   --size-tile: 46px; /* Kalenderkachel, Bild vor einer Zeile */
+  --size-meal: 68px; /* Gericht im Wochenplan */
   --size-badge: 32px; /* runder Untergrund für ein Artikelsymbol */
   --size-avatar-xs: 26px; /* Personen in Listen */
   --size-avatar-sm: 32px; /* Mitglieder, „Für wen?“ */
@@ -140,9 +141,12 @@
   --size-icon-lg: 40px; /* leerer Zustand */
   --size-dot: 10px;
   --size-content-max: 640px;
+  --size-library-max: 1080px; /* Rezeptraster auf breiten Fenstern */
   --size-form-max: 400px;
   --size-menu-min: 220px;
   --size-tile-grid: 104px; /* Kachel in der Einkaufsliste */
+  --size-recipe-tile: 160px; /* Rezeptkachel, Mindestbreite */
+  --size-tile-small: 4.75rem; /* Vorschläge beim Eintippen */
   --size-attachment: 56px;
   --size-progress: 4px;
 
@@ -171,7 +175,10 @@
   --duration-fast: 120ms;
   --duration-medium: 240ms; /* Auf- und Zuklappen */
   --duration-slow: 280ms; /* Zoomen und Blättern im Kalender */
+  --duration-sheet: 380ms; /* Sheet gleitet herein */
+  --duration-sheet-out: 260ms; /* … und hinaus */
   --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --easing-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --easing-emphasized: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* ---------- Ebenen ---------- */
@@ -229,6 +236,14 @@
   --color-category-drugstore: #e9d1f0;
   --color-category-other: #e6e3db;
   --color-category-on: #262621;
+}
+
+/* Tablet im Hochformat (iPad bis 13 Zoll = 1032px): mobiles Design über die volle Breite.
+   Querformat und größere Fenster behalten die Höchstbreite, bis es dafür ein eigenes Layout gibt. */
+@media (orientation: portrait) and (width <= 1100px) {
+  :root {
+    --size-content-max: 100vw;
+  }
 }
 
 /* Sehr schmale Displays (320px): weniger Rand, damit „Einstellungen“ ganz zu lesen ist */

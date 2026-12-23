@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { AiDataKey, AiReference, Member, Role } from '@gepurzel/shared';
+import type { AiDataKey, AiReference, MealDraft, Member, Role } from '@gepurzel/shared';
 
 /**
  * Wer ein Werkzeug ausführt. Haushalt und Person kommen immer aus der Sitzung, nie vom
@@ -19,7 +19,13 @@ export type ToolContext = {
  * `references`: die angelegten bzw. geänderten Objekte – jedes schreibende Werkzeug nennt sie,
  * die App verlinkt sie unter der Antwort.
  */
-export type ToolResult = { data: unknown; label?: string; references?: AiReference[] };
+export type ToolResult = {
+  data: unknown;
+  label?: string;
+  references?: AiReference[];
+  /** Wochenplanentwurf für die App; der Server speichert ihn nicht */
+  mealDraft?: MealDraft;
+};
 
 /**
  * Ein Werkzeug des Assistenten. Fachlich formuliert (eine Benutzeraktion), nicht technisch.

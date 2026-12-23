@@ -50,7 +50,7 @@ type RowProps = {
   icon?: Icon;
   /** Statt des Icons: Häkchen, Avatar, Kalenderkachel … Die Breite bestimmt die Trennlinie. */
   leading?: ReactNode;
-  leadingSize?: 'check' | 'avatar' | 'badge' | 'tile' | 'dot';
+  leadingSize?: 'check' | 'avatar' | 'badge' | 'tile' | 'meal' | 'dot';
   /** Eigene Zeile über allem, z. B. die Uhrzeit im Tagesablauf */
   overline?: ReactNode;
   label: ReactNode;

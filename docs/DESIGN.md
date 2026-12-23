@@ -13,6 +13,8 @@ für neue Funktionen.
 - **Farbe hat einen Grund:** Primärfarbe für Aktionen, Aktives und Symbole. Statusfarben nur bei
   echter Bedeutung. Hervorhebung sonst über Schriftstärke und Größe.
 - **Mobile first**, ab 320px; Inhalte höchstens `--size-content-max` breit.
+  Auf Tablets im Hochformat füllt das mobile Design die ganze Breite (der Token wird dort
+  aufgehoben). Im Querformat gilt die Höchstbreite, bis das Tablet-/Desktop-Layout entworfen ist.
 - **Tokens statt Werte, Bausteine statt Eigenbau.**
 
 ## Aufbau des Codes
@@ -91,9 +93,12 @@ kleiner ist.
 ## Weitere Bausteine
 
 - **Seite:** `PageHeader` oder `PageToolbar`, dann `Section` (Überschrift mit optionaler
-  `SectionAction` rechts) mit einer Gruppe. Leer: `EmptyState`. Meldungen: `Notice`, `FormError`.
-- **Sheets:** `Sheet` mit `EntryHeader`; Detailseiten über `PageStack`, Aufklappen über `Collapse`.
-- **Bedienung:** `AddButton` (das Plus), `Menu`, `ChipNav`, `Composer`, `TimeInput`, `DateInput`.
+  `SectionAction` rechts) mit einer Gruppe. Leer: `EmptyState`, direkt auf dem
+  Hintergrund ohne Karte. Meldungen: `Notice`, `FormError`.
+- **Sheets:** `Sheet` mit `EntryHeader` (Abbrechen/Speichern) oder `SheetHeader` (Zurück/Schließen); Detailseiten über `PageStack`, Aufklappen über `Collapse`.
+- **Bedienung:** `AddButton` (das Plus), `Menu`, `ChipNav`, `Composer`, `TimeInput`, `DateInput`,
+  `Stepper` (Plus/Minus für Portionen), `.segmented` (zwei Ansichten; `.wide` mit Text über die
+  ganze Breite).
 - **Personen:** `Avatar`, `AvatarStack`, `PeopleOptions`.
 - **Farben wählen:** `ColorSwatches`.
 
@@ -109,11 +114,11 @@ kleiner ist.
 ## Bewusste Ausnahmen
 
 - Farben der Mülltonnen und Projekte (`--color-tag-*`) und Einkaufskategorien
-  (`--color-category-*`): Die Farbe ist hier die Information. Kategorien zeigen sie nur als
-  kleinen Kreis.
+  (`--color-category-*`): Die Farbe ist hier die Information. Kategorien zeigen sie in
+  Listen als kleinen Kreis, auf den Einkaufskacheln als Hintergrund.
 - Das Farbrad im Profil zeigt einen Regenbogen (`.accent-custom`).
 - Im Kalender sind Häkchen (18px) und Schrift kleiner als sonst, weil der Platz die Uhrzeit abbildet.
-- Einzelne Breiten ohne Token: Erinnerungskarten, Mengenfeld im Einkauf.
+- Einzelne Breiten ohne Token: Erinnerungskarten.
 - Pfeile (`--color-text-tertiary`) haben auf Weiß rund 3,6:1, also weniger als Text.
 - Kein dunkles Farbschema. Es ließe sich in `tokens.css` und `lib/theme.ts` ergänzen.
 
@@ -124,8 +129,9 @@ kleiner ist.
 - Linien-Icons, die per `currentColor` die Farbe übernehmen. Der aktive Tab nutzt `fill`.
 - Importiert werden die Namen mit `Icon`-Endung, z. B. `HouseIcon`.
 - Die Größe kommt aus CSS (`.icon-xs` … `.icon-lg`), nicht aus der `size`-Prop.
-- Artikel im Einkauf bekommen ebenfalls Phosphor-Icons (`shopping/articleIcons.ts`), sonst den
-  Anfangsbuchstaben. Andere Bibliotheken werden nicht gemischt.
+- Andere Bibliotheken werden nicht gemischt. Einzige Ausnahme sind die Artikel im Einkauf: Sie
+  nutzen das **Food Icon Pack** (Linien-Icons im selben Stil, ebenfalls in Textfarbe), siehe
+  [Einkauf](#einkauf).
 - Farbig sind nur der Hai und die selbst gewählten Emojis der Personen.
 
 ## App-Icon
@@ -158,12 +164,12 @@ Bereichen, rechts der runde KI-Button.
   ihren Hintergrund nach unten fort (`--sheet-underlay`), damit unter der iOS-Leiste nie die
   abgedunkelte Seite durchscheint.
 
-| Tab           | Route                                                                | Inhalt                                         |
-| ------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
-| Heute         | `/`                                                                  | Persönliche Tagesübersicht                     |
-| Planung       | `/planung/kalender`, `/planung/aufgaben`, `/planung/projekte/:id`    | Kalender, Aufgaben, Projekte über Chip-Reihe   |
-| Haushalt      | `/haushalt`, `/haushalt/einkauf/:liste`, `/haushalt/rezepte` …       | Einkaufen, Rezepte, Wochenplan über Chip-Reihe |
-| Einstellungen | `/einstellungen`, `/einstellungen/profil`, `/einstellungen/haushalt` | Profil oben, darunter Haushalt verwalten       |
+| Tab           | Route                                                                   | Inhalt                                         |
+| ------------- | ----------------------------------------------------------------------- | ---------------------------------------------- |
+| Heute         | `/`                                                                     | Persönliche Tagesübersicht                     |
+| Planung       | `/planung/kalender`, `/planung/aufgaben`, `/planung/projekte/:id`       | Kalender, Aufgaben, Projekte über Chip-Reihe   |
+| Haushalt      | `/haushalt/wochenplan`, `/haushalt/einkauf/:liste`, `/haushalt/rezepte` | Wochenplan, Einkaufen, Rezepte über Chip-Reihe |
+| Einstellungen | `/einstellungen`, `/einstellungen/profil`, `/einstellungen/haushalt`    | Profil oben, darunter Haushalt verwalten       |
 
 Alte Adressen (`/kalender`, `/todos`, `/essen/…`, `/mehr/…`) leiten auf die neuen um.
 
@@ -173,7 +179,7 @@ Der **KI-Button** (der Hai aus `public/ki-hai.svg` auf Weiß, `--size-ai-button`
 (`components/AiChat.tsx`) mit Plus für Bilder, Textfeld und Mikrofon (Web Speech API, braucht
 HTTPS). Der Chat liegt im App-Rahmen: Die Seite darunter bleibt samt Scrollposition stehen.
 Neue Einträge legt man mit dem **runden Plus** oben rechts an (Planung, Haushalt). Es ist überall derselbe Knopf (`AddButton`), so hoch wie die Chips (`--size-control`, 36px) mit dem Plus mittig. Bei Haushalt öffnet es ein Menü: neue Einkaufsliste,
-neues Rezept und Wochenplan (die beiden letzten noch ausgegraut, „Kommt bald“). In Planung
+neues Rezept, Rezept mit KI. In Planung
 gibt es nur **ein** Plus für alles; es öffnet direkt den gemeinsamen Dialog (siehe unten).
 Formulare öffnen sich als Bottom Sheet (`components/Sheet.tsx`).
 
@@ -210,6 +216,7 @@ Die Startseite folgt der Tagesplanung. Welche Aufgabe wo steht, entscheidet gena
 Funktion (`homeAgenda` in `packages/shared/src/agenda.ts`); jede Aufgabe steht nur einmal.
 
 1. **Erinnerungen:** farbige Karten, waagerecht scrollbar (Aufgaben mit „Wichtige Erinnerung“).
+   Ab 17 Uhr folgt **„Heute gibt es“** mit dem Gericht aus dem Wochenplan, sonst nichts.
 2. **Tagesablauf:** heutige Termine und Aufgaben mit Uhrzeit, chronologisch. Je Eintrag oben
    die Zeitspanne („12:00–13:00 Uhr“), darunter ganz links das Häkchen und der Text. Aufgaben haben
    ein Häkchen, Termine ein Kalender-Symbol. Was gerade läuft, steht halbfett
@@ -285,12 +292,40 @@ geplant, zugeordnet und erledigt. Der Termin übernimmt keine Zeit in die Aufgab
 
 **Löschen ist nicht Planung entfernen:** Löschen steht nur im Aufgaben-Sheet, mit Nachfrage.
 
-## Haushalt: Startseite
+## Haushalt
 
-Ohne gewählten Bereich (`/haushalt`) zeigt Haushalt oben das **nächste Gericht** der Woche
-(bis es Rezepte und Wochenplan gibt, ein Hinweis mit Weg zum Wochenplan) und darunter eine
-**Vorschau der Einkaufsliste**: fünf Kacheln in der Reihenfolge des gewählten Markts, die
-sechste („…“, „n weitere“) öffnet die Liste. Gezeigt wird die zuletzt geöffnete Liste.
+Chip-Reihe wie bei Planung: Wochenplan, Einkaufen, Rezepte. Eine eigene Übersicht gibt es nicht,
+der Tab öffnet immer den Wochenplan.
+
+- **Rezepte** (`RecipeList`, auch bei der Auswahl für den Plan): Bildkacheln `.recipe-tile` statt
+  einer Liste, darunter Name, Zeit und Sterne. Die Kacheln bleiben etwa gleich groß
+  (`--size-recipe-tile`), auf breiteren Displays stehen 3, 4 … nebeneinander. Ausnahme: Nur diese
+  Seite darf breiter werden als `--size-content-max` (`--size-library-max`), damit das Raster den
+  Platz nutzt.
+- **Bild vor einer Zeile** (`RecipeThumb`): links, oben und unten gleich weit vom Rand der Gruppe,
+  Rundung = `--radius-card` minus Abstand. Bei zweizeiligen Namen wächst das Bild mit.
+- **Rezept ansehen:** überall `meals/RecipeView` (Bibliothek, Plan, Entwurf, Startseite). Zutaten in der
+  Zubereitung sind `.ingredient-ref`: Primärtext auf heller Primärfläche, bricht um wie Text.
+  Oben das Bild mit Kameraknopf (Bildmenü), daneben „Auf den Wochenplan“; beides nur bei
+  gespeicherten Rezepten. Darunter Portionen, die Sterne (`components/StarRating`, eigene
+  Bewertung; bei mehreren steht der Durchschnitt darunter) und der Umschalter Zutaten |
+  Zubereitung. Ein nur geplantes Gericht hat statt der Sterne „Als Rezept speichern“.
+- **Rezept bearbeiten:** `meals/RecipeEditor`; „Zutat einfügen“ setzt den Verweis an den Cursor.
+- **Wochenplan** (`MealPlanPage`): eine Woche je Seite, eine `MealRow` je geplantem Gericht. Das
+  Datum der aktuellen Woche steht in Primärfarbe; in jeder anderen führt der runde Knopf links
+  neben dem Datum dorthin zurück. Die Vorgaben öffnet das Zahnrad links
+  neben dem Plus, nur auf dieser Seite.
+  Zustände:
+  - **Leere Woche:** „Noch nichts geplant“ in der Mitte der Seite, darunter der Knopf „Neuen
+    Wochenplan erstellen“ (`EmptyState action`), nicht in vergangenen Wochen.
+  - **Übernommen:** ohne eigenen Hinweis; nur ansehen, Wocheneinkauf, Bearbeiten über den Stift im
+    Kopf.
+  - **Erstellen und Bearbeiten:** derselbe Sheet mit `EntryHeader` (✕ verwirft, Haken speichert):
+    Gerichte („…“ öffnet „<Tag> ändern“, `MealPanel`), „Rezept hinzufügen“ und „Mit Bla planen“,
+    Wocheneinkauf. Die Woche steht nur als Unterzeile da und ist nicht wechselbar. ✕ fragt nur
+    nach, wenn etwas geändert wurde.
+  - Wochen wechseln mit den Pfeilen oder durch Wischen nach links und rechts (`useSwipe`).
+- **Gericht groß:** `MealCard` für „Heute gibt es“, mit und ohne Bild.
 
 ## Einstellungen
 
@@ -318,16 +353,31 @@ In einer Liste:
 Schnell wie in Bring: tippen, Enter, weitertippen. Die Eingabe liegt fest unten im Stil der
 KI-Eingabe; Vorschläge und Mengen erscheinen darüber. Die Tastatur bleibt offen, auch beim
 Antippen von Vorschlägen und Mengen. Enter bei einem halben Wort („Gurk“) nimmt den ersten
-Vorschlag.
+Vorschlag; bei seltenen Artikeln erst, wenn das meiste getippt ist („Holz“ bleibt „Holz“).
 
 - Mengen direkt mitschreiben: „2 kg Kartoffeln“, „Milch 2 l“, „3x Joghurt“
-  (`parseShoppingInput` in `packages/shared/src/shopping.ts`).
-- Vorschläge aus dem Katalog antippen fügt sofort hinzu.
-- Danach bietet eine Mengenleiste passende Mengen für den gerade hinzugefügten Artikel an
-  (z. B. „500 g“ bei Hackfleisch) plus ein kleines Feld für eigene Mengen. Wer sie ignoriert
-  und weitertippt, behält den Artikel ohne Menge. Artikel stehen als
-  Kacheln in der Farbe ihrer Kategorie, mit Icon oder Anfangsbuchstabe. Antippen hakt sie ab,
-  unter „Zuletzt gekauft“ holt ein Tippen sie zurück.
+  (`parseShoppingInput` in `packages/shared/src/shopping-quantities.ts`).
+- Vorschläge erscheinen als kleine Kacheln wie in der Liste, ab fünf in zwei Zeilen und seitlich
+  scrollbar. Antippen fügt sofort hinzu.
+- **Mengenleiste** (`shopping/QuantityPanel.tsx`): erscheint danach für den gerade hinzugefügten
+  Artikel. Eine Zeile mit fertigen Mengen samt Einheit („500 g“, „1 kg“), ein Tipp übernimmt sie.
+  Rechts, immer sichtbar, das Feld „Andere“: Eine bloße Zahl bekommt die passende Einheit, freier Text bleibt; das
+  Ergebnis steht daneben als hervorgehobener Chip. „Ohne Menge“ schließt die Leiste, Weitertippen
+  überspringt sie. Die Mengen kommen aus dem Mengenprofil des Artikels (`quantityProfiles`).
+- **Eigenes Icon:** Bei Artikeln, die der Katalog nicht kennt, steht ganz links in der Mengenzeile
+  „Icon“ (`shopping/IconPicker.tsx`): alle Food-Icons und allgemeine Symbole (`articleSymbols` in
+  `packages/shared/src/shopping-icons.ts`), mit Suche. Die Wahl steht in `shopping_articles.icon`
+  und gilt für den Haushalt auch künftig.
+- **Kacheln:** quadratisch, Hintergrund in der Farbe der Kategorie, oben das Icon, darunter der
+  Name (bis zwei Zeilen) und direkt darunter die Menge in einer kleinen, etwas dunkleren Box,
+  abgekürzt („3 Stk.“); lange Angaben werden gekürzt. Alles steht als
+  Block in der Mitte der Kachel, die Icons sind überall gleich groß. Antippen hakt
+  ab, unter „Zuletzt gekauft“ holt ein Tippen den Artikel zurück.
+- **Icons** (`shopping/ArticleIcon.tsx`): Food-Icon aus dem Katalog, sonst Phosphor
+  (`shopping/articleIcons.ts`), sonst der Anfangsbuchstabe. Die 743 SVGs stammen aus dem
+  npm-Paket `food-icon-pack`; `vite.food-icons.ts` liefert sie vom eigenen Server aus, geladen
+  werden nur die gezeigten. Der Lizenzhinweis (CC BY 4.0) unten in den Einstellungen ist Pflicht.
+- **Artikelkatalog:** siehe [ARCHITEKTUR.md](ARCHITEKTUR.md#artikelkatalog).
 - **Eigene Artikel:** Jeder eingetragene Artikel landet in der Tabelle `shopping_articles` des
   Haushalts, auch Begriffe, die der Katalog nicht kennt. Sie erscheinen danach als Vorschläge,
   meistgenutzte zuerst. Bei einem unbekannten Artikel fragt das Feld über der Eingabe einmal
@@ -344,7 +394,8 @@ Vorschlag.
 
 Zwei Modi, umschaltbar über den runden Button neben dem Plus:
 
-- **Geteilt (pro Person):** Tagesansicht mit einer Spalte pro Person.
+- **Geteilt (pro Person):** Tagesansicht mit einer Spalte pro Person. Die Namen (und Ganztägiges)
+  gehören zur weißen Fläche und bleiben beim Scrollen oben stehen, samt runden Ecken.
 - **Kalender:** wie im Apple-Kalender mit den Zoomstufen Jahr → Monat → Woche → Tag.
 
 Bedienung:
@@ -395,8 +446,12 @@ Kreis mit Pfeil, der dem Finger folgt; dreht sich der Pfeil nach oben, reicht di
 Loslassen lädt alle gerade angezeigten Daten neu, der Kreis dreht sich solange (mindestens
 kurz, damit man es sieht). Gilt auch in scrollbaren Bereichen (Kalender), wenn sie ganz oben
 stehen. Nicht in Sheets, Eingabefeldern und der Leiste unten; Pinch-Zoom und das Ziehen von
-Aufgaben im Kalender haben Vorrang. Das eigene Neuladen bzw. Federn des Browsers ist aus
-(`overscroll-behavior-y: none`).
+Aufgaben im Kalender haben Vorrang. Das eigene Neuladen des Browsers ist aus.
+
+**Nachfedern:** In der installierten App auf iPhone und iPad federn Seiten und Sheets am Anfang und
+Ende wie in nativen Apps nach. Das macht iOS selbst, die App schaltet es nur nicht ab
+(`overscroll-behavior` in `base.css`, `sheets.css`); nichts davon nachbauen. Neue Scrollbereiche
+bekommen höchstens `contain`, nie `none`.
 
 ## Uhrzeit eingeben (`components/TimeInput.tsx`)
 
@@ -488,6 +543,10 @@ vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
 
 - Jeder Sheet öffnet sich ganz bis nach oben (`--size-sheet`), egal wie viel darin steht;
   darüber bleibt ein schmaler Streifen der Seite sichtbar.
+- Jeder Sheet gleitet von unten herein und wieder hinaus (`--duration-sheet`,
+  `--duration-sheet-out`, `--easing-sheet`), der Hintergrund blendet mit. Dafür bleibt `<Sheet>`
+  immer eingehängt und bekommt `open`; `{offen && <Sheet open>}` würde ohne Animation
+  verschwinden. Der letzte Inhalt bleibt beim Schließen von selbst stehen.
 - Jeder Sheet (`components/Sheet`) hat oben einen Griff. Steht der Inhalt ganz oben, schließt
   ein Zug nach unten den Sheet (`useSheetDrag`); kurze Züge federn zurück, Eingabefelder und
   seitliche Gesten bleiben unberührt.
@@ -516,8 +575,10 @@ vor dem ersten Zeichnen gesetzt, damit nichts aufflackert.
 - Kopfzeile (`EntryHeader`): links ✕ bzw. „Zurück“, mittig der Titel mit optionaler Unterzeile
   in der Primärfarbe, rechts der Haken. Sie bleibt beim Scrollen stehen; einen Speichern-Knopf
   unten gibt es nicht.
-- Titel bzw. Name (`TitleInput`) groß und fett, direkt darunter die Notiz (`NoteInput`) in Grau:
-  in einer weißen Karte, ohne Bezeichnung und ohne Trennlinie dazwischen; beide wachsen mit.
+- Titel bzw. Name (`TitleInput`) groß und fett, direkt darunter die Notiz (`NoteInput`) in
+  normaler Schrift: in einer weißen Karte, ohne Bezeichnung und ohne Trennlinie dazwischen; beide
+  wachsen mit. Allein in einer Karte ist `NoteInput` so hoch wie eine Zeile, der Text steht mittig.
+  Grau sind nur Platzhalter.
 - Beschriftungen stehen klein und grau über der Karte (`FormGroup`), Werte in Zeilen rechts
   (`FormRow`). Datum (`DateInput`, „23. Dez. 2026“) und Uhrzeit sind graue Pillen.
 - „Beginn“ und „Ende“ haben je Tag und Uhrzeit. Reine Termine können über mehrere Tage gehen

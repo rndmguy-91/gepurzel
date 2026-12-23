@@ -38,6 +38,9 @@ export const envSchema = z.object({
   OPENAI_REASONING_EFFORT: z
     .enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
     .optional(),
+  /** Modell und Qualität für Rezeptbilder (nur auf ausdrücklichen Wunsch erzeugt) */
+  OPENAI_IMAGE_MODEL: z.string().min(1).default('gpt-image-2.6-flare'),
+  OPENAI_IMAGE_QUALITY: z.enum(['low', 'medium', 'high']).default('medium'),
   /** Optional: andere Adresse der OpenAI-kompatiblen API (z. B. Tests mit nachgebildetem Dienst) */
   OPENAI_BASE_URL: z.url().optional(),
 });

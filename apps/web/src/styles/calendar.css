@@ -136,9 +136,29 @@
   --calendar-day-height: calc(24 * var(--calendar-hour-height));
 }
 
+/* Namen, Ganztägiges und Aufgaben sind der obere Teil der weißen Fläche und bleiben stehen: Das
+   Raster schiebt sich darunter durch, der runde Abschluss oben bleibt. Neben den Ecken und im
+   weichen Übergang der Kopfzeile deckt der Seitenhintergrund das Raster ab. */
 .day-view-header {
   gap: var(--space-1);
-  padding-block: var(--space-2);
+  margin-top: calc(-1 * var(--size-header-fade));
+  padding: calc(var(--size-header-fade) + var(--space-3)) var(--calendar-event-inset) var(--space-2)
+    0;
+}
+
+.day-view-header::before {
+  content: '';
+  position: absolute;
+  inset: var(--size-header-fade) 0 0;
+  z-index: -1;
+  border-bottom: var(--divider-width) solid var(--color-divider);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--color-surface);
+}
+
+.day-view-header + .day-view-grid {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .day-view-row {
@@ -151,6 +171,7 @@
 .day-view-allday-label {
   color: var(--color-text-secondary);
   font-size: var(--font-size-micro);
+  text-align: center;
 }
 
 .day-view-person {

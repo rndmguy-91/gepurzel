@@ -3,7 +3,10 @@ import { useAuthStatus, useMe } from './auth';
 import { AppShell } from './components/AppShell';
 import { Notice } from './components/Notice';
 import { HomePage } from './pages/HomePage';
-import { HouseholdIndex, HouseholdPage, MealPlanPage, RecipesPage } from './pages/HouseholdPage';
+import { HouseholdPage } from './pages/HouseholdPage';
+import { setDraftHousehold } from './meals/draftStore';
+import { MealPlanPage } from './meals/MealPlanPage';
+import { RecipesPage } from './meals/RecipesPage';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsOverview, SettingsPage } from './pages/SettingsPage';
 import { HouseholdAdminPage, ProfilePage } from './pages/SettingsSubpages';
@@ -62,6 +65,7 @@ export function App() {
   }
   if (status.data.setupRequired) return <SetupPage />;
   if (!me.data) return <LoginPage />;
+  setDraftHousehold(me.data.household.id);
 
   return (
     <Routes>
@@ -75,10 +79,11 @@ export function App() {
           <Route path="projekte/:id" element={<ProjectPage />} />
         </Route>
         <Route path="haushalt" element={<HouseholdPage />}>
-          <Route index element={<HouseholdIndex />} />
+          <Route index element={<Navigate to="wochenplan" replace />} />
           <Route path="einkauf" element={<ShoppingListsPage />} />
           <Route path="einkauf/:listId" element={<ShoppingPage />} />
           <Route path="rezepte" element={<RecipesPage />} />
+          <Route path="rezepte/:recipeId" element={<RecipesPage />} />
           <Route path="wochenplan" element={<MealPlanPage />} />
         </Route>
         <Route path="einstellungen" element={<SettingsPage />}>

@@ -8,6 +8,7 @@ import {
   type AiResolvedReference,
   type Member,
 } from '@gepurzel/shared';
+import { recipeFacts } from '../meals/format';
 import { dueLabel } from '../todos/schedule';
 import { formatTime } from './dates';
 
@@ -19,6 +20,7 @@ const ACTIONS: Record<AiReference['type'], Record<AiReference['action'], string>
   reminder: { created: 'Erinnerung erstellt', updated: 'Erinnerung geändert' },
   shopping_list: { created: 'Einkaufsliste erstellt', updated: 'Einkaufsliste ergänzt' },
   shopping_item: { created: 'Artikel hinzugefügt', updated: 'Artikel geändert' },
+  recipe: { created: 'Rezept gespeichert', updated: 'Rezept geändert' },
 };
 
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ');
@@ -94,6 +96,13 @@ export function describeReference(
       if (!item || !list) return base;
       return found(join(item.name, item.quantity), `Auf „${list.name}“`);
     }
+    case 'recipe':
+      return resolved.recipe
+        ? found(
+            resolved.recipe.content.title,
+            join(...recipeFacts(resolved.recipe.content)) || 'In euren Rezepten',
+          )
+        : base;
     default:
       return base;
   }

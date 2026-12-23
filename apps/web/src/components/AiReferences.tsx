@@ -1,5 +1,6 @@
 import {
   BellIcon,
+  BookOpenIcon,
   CalendarBlankIcon,
   CheckCircleIcon,
   ListChecksIcon,
@@ -17,6 +18,7 @@ const ICONS: Record<AiReference['type'], Icon> = {
   reminder: BellIcon,
   shopping_list: ListChecksIcon,
   shopping_item: ShoppingCartIcon,
+  recipe: BookOpenIcon,
 };
 
 function ReferenceRow({
